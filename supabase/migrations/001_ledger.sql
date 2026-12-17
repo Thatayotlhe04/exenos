@@ -37,4 +37,3 @@ create index ledger_expiry on public.ledger_vault(expires) where expires is not 
 create extension if not exists pg_cron;
 select cron.schedule('ledger-expiry','*/15 * * * *',
   'delete from public.ledger_vault where expires < now()');
-
