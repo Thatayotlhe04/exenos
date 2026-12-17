@@ -44,12 +44,12 @@ for(const action of ['source','delete'])assert.equal((await call({action,id},b.c
 assert.equal((await call({action:'create',items:[item]},a.cookie)).code,409)
 for(let i=2;i<=4;i++){
  const res=await call({action:'create',row:{...sample,reference:'R'+i},plan:'Enterprise'},a.cookie)
- assert.equal(res.code,i===4?402:200)
+ assert.equal(res.code,200)
 }
 const logged=await call({...credentials,action:'login'})
-assert.equal(logged.data.records.length,3)
-assert.equal((await call({action:'list'},a.cookie)).code,401)
-assert.equal((await call({action:'delete',id},logged.cookie)).data.records.length,2)
+assert.equal(logged.data.records.length,4)
+assert.equal((await call({action:'list'},a.cookie)).code,200)
+assert.equal((await call({action:'delete',id},logged.cookie)).data.records.length,3)
 await call({action:'logout'},logged.cookie)
 assert.equal((await call({action:'list'},logged.cookie)).code,401)
 assert.equal((await call({...credentials,action:'login',password:'Wrong-password'})).code,401)

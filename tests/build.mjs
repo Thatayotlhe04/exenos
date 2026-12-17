@@ -19,6 +19,9 @@ for(const name of ['tesseract.js','tesseract.js-core','pdfjs-dist','@tesseract.j
 }
 console.log('Local assets',readdirSync(dest))
 for(const file of readdirSync('public').filter(f=>/\.m?js$/.test(f)))execFileSync(process.execPath,['--check','public/'+file])
+await import('./portfolio.test.mjs')
+await import('./billing.test.mjs')
+await import('./public-bill.test.mjs')
 if(process.env.VERCEL_ENV==='production')await import('./storage.mjs')
 else {await import('./engine.test.mjs');await import('./api.test.mjs')}
 try{
