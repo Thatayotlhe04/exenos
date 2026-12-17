@@ -2,9 +2,9 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Workspace — EXENOS</title><meta name="robots" content="noindex,nofollow">
 <link rel="icon" href="/mark.svg"><link rel="stylesheet" href="/site.css"><link rel="stylesheet" href="/desk.css">
-<script type="module" src="/workspace.js"></script></head><body class="private">
+<script type="module" src="/workspace.js"></script><script defer src="/cookies.js"></script></head><body class="private">
 <header><div class="mast"><a class="brand" href="/" aria-label="EXENOS home"><img src="/mark.svg" alt="">EXENOS</a>
-<div class="account"><a href="/guide" target="_blank" rel="noopener">Guide ↗</a><a href="/pricing">Plans</a><button id="exit">Log out</button></div></div></header>
+<div class="account"><button id="billingBtn" hidden>Billing</button><button id="accessBtn" hidden>Team &amp; security</button><a href="/guide" target="_blank" rel="noopener">Guide ↗</a><a href="/pricing">Plans</a><button id="exit">Log out</button></div></div></header>
 <main class="wrap console">
 <p id="loader" role="status">Opening workspace…</p>
 <section id="desk" hidden>
@@ -12,8 +12,8 @@
 <div class="line headingRow"><h1>Expenditure</h1><button id="add" class="btn solid">＋ Import documents</button></div>
 <div id="provision" class="banner" hidden><span id="setupNote"></span><button id="register">Set password →</button></div>
 <div id="sampleNote" class="banner" hidden><span>Hotel example · Fictional bills, separate from your private records.</span><button id="personal">Open private workspace →</button></div>
-<p id="deskError" hidden role="alert"></p><p class="notice" id="full" hidden>Storage limit reached. Delete a record or <a href="/pricing">compare plans</a>.</p>
-<section id="empty" hidden><button id="first" class="drop"><b>Drop your first bill here</b><span>Choose a PDF, photo, spreadsheet or quotation</span></button>
+<p id="deskError" hidden role="alert"></p><p class="notice" id="full" hidden>Import allowance reached. Your reports remain available. <a href="/pricing">compare plans</a>.</p>
+<div id="timer" class="banner" hidden></div><section id="empty" hidden><button id="first" class="drop"><b>Drop your first bill here</b><span>Choose a PDF, photo, spreadsheet or quotation</span></button>
 <p>PRISM reads files on this device. Only the fields you approve and a source fingerprint are saved.</p>
 <div class="buttons"><a href="/template.csv" download>Example CSV ↓</a><a href="/guide">Guide →</a></div></section>
 <section id="overview">
@@ -24,12 +24,12 @@
 <strong id="totalSpend"></strong><div class="chartMeta"><span id="billCount"></span><span id="chartNote" aria-live="polite"></span></div>
 <div id="plot" role="group" aria-label="Spending by month. Select a bar to filter invoices."></div>
 </section><section class="breakdown"><h2>Spending breakdown</h2><div id="allocation"></div><div id="legend"></div><small id="allocationNote"></small></section></div>
-<div class="listFilters"><button data-mode="all">Invoices <span id="allCount"></span></button><button data-mode="review">To review <span id="pending"></span></button><button data-mode="quotes">Quotes <span id="quotes"></span></button></div>
+<div class="listFilters"><button data-mode="all">Invoices <span id="allCount"></span></button><button data-mode="review">To review <span id="pending"></span></button><button data-mode="cases">Open enquiries</button><button data-mode="approval">Awaiting approval</button><button data-mode="quotes">Quotes <span id="quotes"></span></button></div>
 <small id="context"></small><section id="table"><div class="entry"><span>Document</span><span>Amount due</span><span>Result</span><span></span></div><div id="entries"></div></section>
 </section>
 <div class="line"><a href="/template.csv" download>CSV template ↓</a><a href="/privacy">Privacy policy</a></div></section></main>
 <dialog id="setup" aria-labelledby="setupTitle"><div class="line"><h2 id="setupTitle">Keep this workspace</h2><button data-close aria-label="Close">×</button></div>
-<p>Save your workspace ID and a unique password in a password manager. There’s no email reset.</p>
+<p>Save your workspace ID and a unique password in a password manager. Store your new single-use recovery code securely.</p>
 <form id="secure" method="post" action="/api/workspace"><label>Workspace ID<input readonly autocomplete="username" id="identifier"></label><label>New password<input type="password" name="password" minlength="12" maxlength="128" autocomplete="new-password" required placeholder="At least 12 characters"></label>
 <p role="alert" tabindex="-1" hidden></p><button type="submit" class="btn solid">Save password</button></form></dialog>
 <dialog id="inputDialog" aria-labelledby="addTitle"><div class="line"><h2 id="addTitle">Import documents</h2><button data-close aria-label="Close">×</button></div>
@@ -39,7 +39,28 @@
 <div class="quick"><label>Take a photo<input type="file" id="camera" capture="environment" accept="image/*"></label><button type="button" id="manual">Enter manually</button></div>
 <p>Up to 8 MiB per file, 20 pages per PDF. Originals stay on this device. Check the extracted fields before saving.</p></div>
 <p id="progress" hidden role="status"></p>
-<section id="drafts" hidden><div id="pages"></div><div id="fields"></div><button type="button" id="cancelBatch">Choose different files</button></section>
+<section id="drafts" hidden><div id="queue"></div><div id="pages"></div><div id="fields"></div><button type="button" id="cancelBatch">Choose different files</button></section>
 <p role="alert" tabindex="-1" hidden id="error"></p><button class="btn solid" type="submit" id="save" hidden>Check and save</button></form></dialog>
 <dialog id="result" aria-labelledby="ref"><div class="line"><h2 id="ref"></h2><button data-close aria-label="Close">×</button></div>
-<div id="details"></div><p id="reportError" role="alert" hidden></p><div class="line"><button id="review"></button><button id="print" class="btn solid">Print / Save PDF</button><button id="source">Download file</button><button id="remove">Delete</button></div></dialog></body></html>
+<div id="details"></div><p id="reportError" role="alert" hidden></p><div class="line"><button id="review"></button><button id="approve">Approve</button><button id="query">Download enquiry</button><button id="print" class="btn solid">Print / Save PDF</button><button id="source">Download file</button><button id="remove">Delete</button></div></dialog><dialog id="access"><div class="line"><h2>Team &amp; security</h2><button data-close aria-label="Close">×</button></div>
+<p id="identity"></p><div id="people"></div>
+<form method="post" action="/api/workspace" id="manage">
+<label>Action<select name="action" id="operation"></select></label>
+<fieldset id="memberFields"><label>Member ID<input name="member" maxlength="40" autocomplete="off"></label>
+<label id="roleField">Role<select name="role"><option value="clerk">Clerk · import bills</option><option value="reviewer">Reviewer · check differences</option><option value="manager">Manager · approve reviews</option></select></label></fieldset>
+<label id="emailField">Recovery email<input name="email" type="email"></label><label id="verifyField">Verification code<input name="code" autocomplete="one-time-code"></label>
+<label id="passField">Confirm your password<input type="password" name="password" autocomplete="current-password"></label>
+<p role="alert" tabindex="-1" hidden></p><button type="submit" class="btn solid">Continue</button></form>
+<p id="accessInfo">Each member uses a separate ID. Removing a member ends access on all their devices.</p></dialog>
+<dialog id="keyBox"><h2 id="keyTitle"></h2><p id="keyHelp"></p><label>Single-use code<input id="keyText" readonly></label><button class="btn solid" data-close>Done</button></dialog><dialog id="billingBox" aria-labelledby="billingTitle">
+<button id="closeBill" aria-label="Close billing" class="close">×</button>
+<h2 id="billingTitle">Workspace billing</h2>
+<p id="usageLine"></p><p id="periodLine"></p>
+<label>Monthly plan<select id="package"><option value="Growth">Growth · 360 saved · 60 imports</option><option value="Enterprise">Enterprise · 650 saved · 150 imports</option></select></label>
+<label id="packLabel">Additional imports this term<select id="packCount"><option value="0">None</option><option value="1">50 (+P600)</option><option value="2">100 (+P1,200)</option><option value="3">150 (+P1,800)</option><option value="4">200 (+P2,400)</option><option value="5">250 (+P3,000)</option></select></label>
+<strong id="billTotal"></strong>
+<p>Request an invoice by email. We confirm the PayPal amount in US dollars and agree the exchange rate first. You can also request a procurement quote in pula. You won’t be charged here.</p>
+<label>Billing reference<input id="billRef" readonly></label>
+<div class="buttons"><a class="btn solid" id="paypalRequest">Request PayPal invoice ↗</a><a class="btn" id="quoteRequest">Request quote ↗</a></div>
+<p>We activate access after checking payment. Refresh the workspace to see the new allowance. Unused imports expire at the end of each term. There are no automatic renewals or overage charges.</p>
+</dialog></body></html>

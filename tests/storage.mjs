@@ -20,3 +20,4 @@ assert.equal((await store.read(key)).value.counter,2)
 console.log('RLS and version checks passed')
 console.log(await verify(store))
 
+assert.equal((await store.billing(key)).term,undefined)

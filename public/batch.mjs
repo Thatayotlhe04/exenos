@@ -1,0 +1,52 @@
+export const normal=s=>s?.trim().replace(/ +/g,' ').toUpperCase()
+export async function prepare(d,records,workspace){
+ const v=d.row
+ if(/^\d{9,20}$/.test(v.reference||'')){
+  const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(workspace+'|bill|'+v.reference))
+  v.reference='Bill-'+Array.from(new Uint8Array(digest).slice(0,8),i=>i.toString(16).padStart(2,'0')).join('')
+ }
+ if(v.meter){
+  const bytes=new TextEncoder().encode(workspace+'|'+v.meter)
+  const digest=await crypto.subtle.digest('SHA-256',bytes)
+  v.site='Meter-'+Array.from(new Uint8Array(digest).slice(0,8),i=>i.toString(16).padStart(2,'0')).join('')
+  delete v.meter
+ }
+ if(!v.site||v.kind==='quote')return
+ const history=records.map(r=>r.inputs).filter(a=>a.site&&normal(a.site)===normal(v.site)&&a.period<v.period&&a.kind!=='quote').sort((a,b)=>b.period.localeCompare(a.period))
+ if(!history.length)return
+ v.site=history[0].site
+ const prior=history[0].tariff
+ if(!v.tariff&&prior&&!d.issues.includes('tariff')&&history.every(x=>x.tariff===prior)){
+  v.tariff=prior;d.suggested=true
+ }
+}
+export function blockers(d){
+ const v=d.row,required=['reference','charges','tax']
+ if(v.kind==='quote')required.push('closing')
+ if(v.tariff){
+  required.push('site','period','kwh')
+  if(v.peak)required.push('unit')
+ }else for(const fields of [['kwh','rate','energy'],['peak','floor','demandRate','demand']])
+  if(fields.some(k=>v[k]))required.push(...fields)
+ if(v.taxable)required.push('vatRate')
+ if(v.confirmed)required.push('payments')
+ return [...new Set(required.filter(k=>!v[k]))]
+}
+export function concerns(d,records,drafts){
+ const v=d.row,alerts=[]
+ const others=[...records.map(r=>r.inputs),...drafts.filter(t=>t!==d&&!t.skip).map(t=>t.row)]
+ if(others.some(r=>v.reference&&normal(v.reference)===normal(r.reference)))alerts.push('Duplicate reference')
+ if(v.site&&v.period&&v.kind!=='quote'&&others.some(r=>r.kind!=='quote'&&normal(v.site)===normal(r.site)&&v.period===r.period))alerts.push('Duplicate meter month')
+ if(d.source?.ocr||d.weak)alerts.push('Check scan')
+ if(d.formula)alerts.push('Spreadsheet formulas')
+ if(d.levyHint)alerts.push(d.levyHint)
+ if(d.issues.length)alerts.push('Unclear fields')
+ if(d.suggested)alerts.push('Confirm previous class')
+ if(v.kind!=='quote'&&(!v.site||!v.period))alerts.push('Missing meter or month')
+ if(v.tariff&&v.adjustment==null)alerts.push('Confirm adjustments')
+ if(v.tariff==='large'&&d.issues.includes('tariff'))alerts.push('Check large vs mining')
+ if(+v.energy+(+v.demand||0)>+v.charges)alerts.push('Check component split')
+ if(['opening','charges','tax','credits','payments','closing'].every(k=>v[k])&&
+  Math.round(+v.opening*100)+Math.round(+v.charges*100)+Math.round(+v.tax*100)-Math.round(+v.payments*100)-Math.round(+v.credits*100)!==Math.round(+v.closing*100))alerts.push('Balance difference')
+ return alerts
+}

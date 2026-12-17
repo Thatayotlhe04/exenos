@@ -1,26 +1,26 @@
 // PRISM, in the browser. No source bytes or unrecognised fields leave this module.
 export const labels={
- reference:'Invoice reference',period:'Billing month',site:'Supply point',opening:'Opening balance',
+ adjustment:'Signed adjustments incl. VAT',taxable:'Taxable base',vatRate:'VAT %',unit:'Peak unit',tariff:'BPC class',reference:'Invoice reference',period:'Billing month',site:'Supply point',opening:'Opening balance',
  charges:'Charges before tax',tax:'Tax',credits:'Credits',payments:'Payments',closing:'Balance due',
  kwh:'Usage (kWh)',rate:'P per kWh',energy:'Energy charge',confirmed:'Ledger payments',
- peak:'Peak kVA',floor:'Floor kVA',demandRate:'P per kVA',demand:'Demand charge',altRate:'Alternative P/kWh',uncertainty:'Usage ± kWh'
+ peak:'Measured peak',floor:'Floor (flat only)',demandRate:'Demand unit rate',demand:'Demand charge',altRate:'Alternative P/kWh',uncertainty:'Usage ± kWh'
 }
 const aliases={
  reference:'reference|invoice|invoice number|invoice no|invoice id|invoice ref|bill no|bill number|document no|quote number|quotation no|quote no|quotation number|ref',
  period:'period|month|billing period|billing month|period ending|invoice date|bill date|statement date|billing date|date of invoice|quote date|service month',
- site:'site|site label|supply point|site name|location|branch|property',
- opening:'opening balance|previous balance|balance brought forward|brought forward|balance b f|balance bf|balance forward|prior balance',
- charges:'current charges|charges before tax|current charges before tax|charges excl vat|total charges excl vat|charges excluding vat|current charges excl vat|current charges excluding vat|total before tax|net charges|subtotal|sub total|net amount|total excl vat|total excluding vat|taxable amount|total charges before tax',
+ meter:'meter no|meter number|meter id|meter serial number|meter serial|meter code',tariff:'tariff class|customer class|tariff category|bpc class|type of user',unit:'demand unit|peak unit',adjustment:'net adjustments|signed adjustments|adjustments incl vat|signed adjustments incl vat',vatRate:'vat rate|vat percent',taxable:'taxable base|vat base|taxable amount',site:'site|site label|supply point|site name|location|branch|property',
+ opening:'opening balance|previous balance|balance b fwd|previous account balance|balance brought forward|brought forward|balance b f|balance bf|balance forward|prior balance',
+ charges:'subtotal of current charges|sub total of current charges|current charges|charges before tax|current charges before tax|charges excl vat|electricity charges excl vat|current month charges excl vat|total charges excl vat|charges excluding vat|current charges excl vat|current charges excluding vat|total before tax|net charges|subtotal|sub total|net amount|total excl vat|total excluding vat|total charges before tax',
  tax:'vat|value added tax|tax amount|vat amount|total tax|total vat|sales tax',
  credits:'credit|credits applied|credit adjustment|credit adjustments|credit notes|discount|total credits',
  payments:'payment|payment received|payments received|total payments|amount paid|payments made|less payments|payments applied|last payment',
  closing:'closing balance|outstanding balance|balance due|total balance due|amount due|total amount due|amount payable|total due|invoice total|total incl vat|total including vat|net payable|grand total|quote total|quotation total|total payable|current balance|balance outstanding',
- kwh:'energy used|usage|units consumed|consumption|consumption kwh|metered usage|energy consumption|energy consumption kwh|usage kwh|units kwh',
+ kwh:'electricity consumption kwh|electricity consumption|energy used|usage|units consumed|consumption|consumption kwh|metered usage|total kwh|active energy kwh|total units consumed|energy consumption|energy consumption kwh|usage kwh|units kwh',
  rate:'unit price|unit rate|rate per kwh|price per kwh|rate p kwh|energy rate|p kwh|bwp kwh',
- energy:'energy charges|energy charge|energy cost|energy amount|billed energy',
- confirmed:'ledger payments|confirmed payments',peak:'peak kva|peak demand|measured demand|maximum demand kva',
+ energy:'electricity charge|energy charges|energy charge|energy cost|energy amount|billed energy',
+ confirmed:'ledger payments|confirmed payments',peak:'demand read|peak kva|peak demand|measured demand|maximum demand kva|maximum demand kw|maximum demand|measured maximum demand|monthly maximum demand',
  floor:'contract floor|minimum demand|floor kva',demandRate:'price per kva|rate per kva|demand rate|p kva',
- demand:'demand charge|demand charges|capacity charge',altRate:'alternative rate',uncertainty:'usage uncertainty',
+ demand:'maximum demand charges|demand charge|demand charges|maximum demand charge|capacity charge',altRate:'alternative rate',uncertainty:'usage uncertainty',
  kind:'document type|type',currency:'currency code'
 }
 const clean=s=>String(s).toLowerCase().replace(/[^a-z0-9]+/g,' ').trim()
@@ -41,10 +41,21 @@ function month(raw){
 function value(k,raw){
  let s=String(raw).trim()
  if(k==='period')return month(s)
+ if(k==='tariff'){
+  const key=clean(s)
+  if(/^(small( business)?|tou 6)$/.test(key))return 'small'
+  if(/^(medium( business)?|tou 7)$/.test(key))return 'medium'
+  if(/^(large( business| power user)?|lpu)$/.test(key))return 'large'
+  return key==='mining'?'mining':''
+ }
+ if(k==='meter')return /^[a-z0-9][a-z0-9_-]{2,40}$/i.test(s)?s.toUpperCase():''
+ if(k==='unit')return /^kva$/i.test(s)?'kVA':/^kw$/i.test(s)?'kW':''
+ if(k==='vatRate')s=s.replace(/%$/,'')
+ if(k==='reference'&&/^\d{9,20}$/.test(s))return s
  if(['reference','site'].includes(k))return /^[a-z\d][a-z\d ._/-]{0,47}$/i.test(s)&&!/\d{9}/.test(s)?s:''
  if(k==='kind')return /quot(e|ation)/i.test(s)?'quote':'invoice'
  if(foreign.test(s))throw Error('Only BWP figures can be compared in this workspace.')
- s=s.replace(/^(?:\(?\d+(?:\.\d+)?\s*%\)?\s*:?\s*)/,'').replace(/\b(?:BWP|Pula)\b/gi,'').replace(/^\s*P\s*(?=[\d.-])/i,'').replace(/\s*(?:kWh|kVA|\/kWh|\/kVA)$/i,'').trim()
+ s=s.replace(/^@\s*/,'').replace(/^(?:\(?\d+(?:\.\d+)?\s*%\)?\s*:?\s*)/,'').replace(/\b(?:BWP|Pula)\b/gi,'').replace(/^\s*P\s*(?=[\d.-])/i,'').replace(/\s*(?:kWh|kVA|kW|\/kWh|\/kVA)$/i,'').trim()
  if(/^\(.+\)$/.test(s))s='-'+s.slice(1,-1)
  if(!/^-?(?:\d{1,3}(?:[, \u00a0]\d{3})+|\d{1,10})(?:\.\d{1,6})?$/.test(s))return ''
  if(['payments','credits'].includes(k))s=s.replace(/^-/,'')
@@ -61,13 +72,14 @@ function rowBuilder(){
   }
   row[k]=v
  }
- return {set,result:()=>({row,issues:[...issues]})}
+ return {set,result:()=>({row,issues:[...issues].filter(k=>!row[k]||conflict.has(k))})}
 }
 export function extract(text){
  if(text.length>500000)throw Error('Too much text in this document. Split it by bill.')
  if(foreign.test(text))throw Error('Check currency. This workspace only compares BWP documents.')
  const {set,result}=rowBuilder()
  set('kind',/\b(?:quotation|quote|estimate)\b/i.test(text)?'quote':'invoice')
+ const bpc=/botswana power corporation/i.test(text)
  const lines=text.split(/\r?\n/).map(l=>l.trim()).filter(Boolean)
  for(let i=0;i<lines.length;i++){
   const raw=lines[i]
@@ -81,16 +93,37 @@ export function extract(text){
     const m=words.next().value
     end=m.index+m[0].length
    }
-   let rest=raw.slice(end).replace(/^[\s:.#=|]+/,'').trim()
+   let rest=raw.slice(end).replace(/^[\s:.#=|)]+/,'').trim()
    if(!rest&&i+1<lines.length&&/^(?:BWP\s*|P\s*)?[-(]?\d/.test(lines[i+1]))rest=lines[i+1]
    if(k==='reference'&&label==='invoice'&&!/[:#]/.test(raw))continue
    set(k,rest)
    break
   }
+  const demand=raw.match(/(?:peak|maximum demand|measured demand)[^\n]*?\b(kva|kw)\b/i)
+  if(demand)set('unit',demand[1])
+  const vat=raw.match(/^vat\s*(?:at|@|:)?\s*\(?(\d+(?:\.\d+)?)\s*%/i)
+  if(vat)set('vatRate',vat[1])
   const ext=raw.match(/([\d,.]+)\s*kwh\s*(?:x|×|@)\s*(?:P|BWP)?\s*([\d.]+)(?:\s*\/kwh)?\s*(?:=)?\s*(?:P|BWP)?\s*([\d,.]+)$/i)
   if(ext){set('kwh',ext[1]);set('rate',ext[2]);set('energy',ext[3])}
  }
- return result()
+ const draft=result()
+ if(bpc){
+  // Older statements show a separate levy after VAT. Require review of its
+  // inclusion, rather than silently adding it to ambiguous current charges.
+  const levies=lines.filter(l=>/^(national standard cost|rural electrification|electricity) levy\b/i.test(l))
+  const subtotal=lines.some(l=>/^sub[ -]?total of current charges\b/i.test(l))
+  const levy=levies.length===1?value('charges',levies[0].replace(/^.+?levy\s*[:=]?\s*/i,'')):''
+  if(levies.length){
+   draft.issues.push('charges')
+   if(subtotal&&levy&&draft.row.charges&&[levy,draft.row.charges].every(x=>/^\d+(\.\d{1,2})?$/.test(x))){
+    const net=draft.row.charges
+    if(draft.row.vatRate&&!draft.row.taxable)draft.row.taxable=net
+    draft.row.charges=((Math.round(Number(net)*100)+Math.round(Number(levy)*100))/100).toFixed(2)
+    draft.levyHint='Check that the separate levy of P'+levy+' belongs outside the P'+net+' subtotal. The draft includes it once.'
+   }
+  }
+ }
+ return draft
 }
 export function parseCsv(raw){
  const text=raw.replace(/^\ufeff/,'').replace(/\r\n?/g,'\n')
@@ -125,7 +158,11 @@ export function sheet(rows){
   keys.forEach((k,i)=>{
    if(k==='currency'){
     if(cells[i]&&!/^(BWP|Pula|P)$/i.test(cells[i]))throw Error('Currency must be BWP.')
-   }else if(k)b.set(k,String(cells[i]??'').trim())
+   }else if(k){
+    b.set(k,String(cells[i]??'').trim())
+    const unit=k==='peak'&&String(rows[pos][i]).match(/\b(kva|kw)\b/i)
+    if(unit)b.set('unit',unit[1])
+   }
   })
   const draft=b.result()
   if(Object.keys(draft.row).length||draft.issues.length)out.push({...draft,line:pos+j+2})
