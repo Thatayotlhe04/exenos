@@ -20,8 +20,35 @@
           "value": "camera=(), microphone=(), geolocation=()"
         },
         {
+          "key": "X-Frame-Options",
+          "value": "DENY"
+        }
+      ]
+    },
+    {
+      "source": "/(workspace|login|signup)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "private, no-store"
+        }
+      ]
+    },
+    {
+      "source": "/((?!readers/worker[.]min[.]js$).*)",
+      "headers": [
+        {
           "key": "Content-Security-Policy",
-          "value": "default-src 'self'; img-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+          "value": "default-src 'none'; img-src 'self' blob:; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; script-src 'self'; worker-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+        }
+      ]
+    },
+    {
+      "source": "/readers/worker.min.js",
+      "headers": [
+        {
+          "key": "Content-Security-Policy",
+          "value": "default-src 'none'; script-src https://exenos.vercel.app/readers/ 'wasm-unsafe-eval'; connect-src https://exenos.vercel.app/readers/; base-uri 'none'; frame-ancestors 'none'; worker-src 'none'; object-src 'none'"
         }
       ]
     }
