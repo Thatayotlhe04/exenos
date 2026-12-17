@@ -45,7 +45,7 @@ export function dashboard(records,show){
   const {total,scoped,parts,periods,undated,unsplit}=portfolio(records,count,location)
   const quotes=records.filter(r=>r.inputs.kind==='quote'&&(!location||site(r)===location))
   const filtered=selected?scoped.filter(r=>r.inputs.period===selected):scoped
-  const display=mode==='quotes'?quotes:mode==='review'?filtered.filter(x=>x.review&&!x.reviewed):filtered
+  const display=mode==='cases'?filtered.filter(r=>r.followup?.length&&!['Closed','Credited'].includes(r.followup.at(-1).stage)):mode==='approval'?filtered.filter(r=>r.reviewed&&!r.approved):mode==='quotes'?quotes:mode==='review'?filtered.filter(x=>x.review&&!x.reviewed):filtered
   show(display)
   $('totalSpend').textContent=pula(total)
   $('billCount').textContent=scoped.length+' invoice'+(scoped.length===1?'':'s')+' · including tax'

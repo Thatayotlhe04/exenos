@@ -583,3 +583,13 @@ input::file-selector-button{border:1px solid #d7dadc;background:#f4f6f7;padding:
 [data-n="3"]{--n:3}
 [data-n="4"]{--n:4}
 [data-n="5"]{--n:5}
+
+.authModes{display:flex;gap:15px;flex-wrap:wrap;margin:16px 0;color:#594985;font-weight:550;font-size:14px}
+.auth [hidden],.private [hidden]{display:none!important}
+.authModes button:hover{text-decoration:underline}
+.auth~dialog{max-width:min(92vw,510px);padding:30px;border:1px solid #dedbe8;border-radius:18px}.auth~dialog input{display:block;width:100%;padding:10px;margin:18px 0}.auth~dialog p{line-height:1.5;margin-top:14px}.auth~dialog::backdrop{background:#211b3655}
+
+.cookieNote{position:fixed;left:18px;bottom:18px;z-index:1000;display:flex;align-items:center;gap:16px;padding:18px;max-width:min(450px,calc(100vw - 36px));background:#fffffff7;border:1px solid #dedde6;box-shadow:0 8px 28px #1d14301c;border-radius:12px;color:#22202c;font:14px/1.5 system-ui}
+.cookieNote p{font-size:13px;line-height:1.5;margin:4px 0 0;color:#555161}
+.cookieNote a{text-decoration:underline;color:#635396}
+.cookieNote button{white-space:nowrap;font-size:14px;border-radius:7px;background:#242330;color:white;padding:9px 15px;cursor:pointer}

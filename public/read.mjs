@@ -100,7 +100,11 @@ async function recognise(canvas,notify,signal){
   worker=await Promise.race([create,error])
   signal.throwIfAborted()
   const first=(await Promise.race([worker.recognize(canvas,{rotateAuto:true}),error])).data
-  if(first.confidence>=78&&first.text.length>25)return first
+  const score=d=>{
+   const a=extract(d.text)
+   return d.confidence+['charges','tax','closing','period','reference','kwh','meter'].filter(k=>a.row[k]).length*10-a.issues.length*5
+  }
+  if(first.confidence>=85&&extract(first.text).row.charges&&extract(first.text).row.tax)return first
   notify('Improving contrast and reading again…')
   const ctx=canvas.getContext('2d'),img=ctx.getImageData(0,0,canvas.width,canvas.height)
   for(let i=0;i<img.data.length;i+=4){
@@ -109,7 +113,10 @@ async function recognise(canvas,notify,signal){
   }
   ctx.putImageData(img,0,0)
   const second=(await Promise.race([worker.recognize(canvas,{rotateAuto:true}),error])).data
-  return second.confidence>first.confidence?second:first
+  const best=score(second)>score(first)?second:first
+  const a=extract(first.text).row,b=extract(second.text).row
+  const conflicts=Object.keys(a).filter(k=>b[k]&&a[k]!==b[k])
+  return {...best,conflicts}
  }
  try{return await Promise.race([run(),timeout])}finally{clearTimeout(timer);await worker?.terminate()}
 }
@@ -163,7 +170,7 @@ async function pdf(bytes,notify,signal){
    groups.at(-1).pages.push(page)
   }
   return groups.map(g=>({...extract(g.pages.map(p=>p.text).join('\n')),page:g.pages[0].page,
-   ocr:g.pages.some(p=>p.ocr),weak:g.pages.some(p=>p.confidence<78)}))
+   conflicts:g.pages.flatMap(p=>p.conflicts||[]),ocr:g.pages.some(p=>p.ocr),weak:g.pages.some(p=>p.confidence<78)}))
  }finally{signal.removeEventListener('abort',abort);await task.destroy()}
 }
 export async function readDocument(file,notify,signal){
@@ -192,12 +199,14 @@ export async function readDocument(file,notify,signal){
    const el=canvas(image.width*scale,image.height*scale)
    el.getContext('2d').drawImage(image,0,0,el.width,el.height)
    const result=await recognise(el,notify,signal)
-   drafts=[{...extract(result.text),ocr:true,weak:result.confidence<78}]
+   drafts=[{...extract(result.text),ocr:true,conflicts:result.conflicts,weak:result.confidence<78}]
   }finally{image.close()}
  }else fail('Choose a PDF, JPG, PNG, WebP, XLSX, TSV or CSV file.')
  if(!drafts.length)fail('No document rows found.')
  return drafts.map((d,i)=>{
   const {row,issues,line,page,sheet}=d
+  for(const k of d.conflicts||[]){delete row[k];if(!issues.includes(k))issues.push(k)}
+  if(!row.reference)issues.push('reference')
   if(!row.reference)row.reference='Doc-'+hash.slice(0,8)+'-'+(i+1)
   return {...d,row,issues,source:{format:ext,hash,line,page,sheet,ocr:!!d.ocr},filename:file.name}
  })

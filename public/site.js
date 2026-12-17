@@ -89,4 +89,3 @@ if(password){
  label.className=''
  field.append(label,toggle)
 }
-

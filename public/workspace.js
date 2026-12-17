@@ -1,15 +1,35 @@
+import {blockers,concerns,prepare} from './batch.mjs'
 import {dashboard} from './dashboard.mjs'
 import {labels} from './extract.mjs'
 let state
+function planQuery(){
+ const tier=new URLSearchParams(location.search).get('plan')
+ return ['Growth','Enterprise'].includes(tier)?'?plan='+tier:''
+}
+if($('auth')&&planQuery())for(const link of document.querySelectorAll('a[href="/login"],a[href="/signup"]'))link.href+=planQuery()
 const channel=typeof BroadcastChannel==='function'?new BroadcastChannel('exenos-auth'):null
-function signedIn(){channel?.postMessage('changed');location.replace('/workspace')}
+function signedIn(data){
+ if(data?.recovery){
+  const modal=document.createElement('dialog')
+  modal.innerHTML='<h2>Save your recovery code</h2><p>This code lets you reset your password once. Save it in a password manager. It won’t appear again.</p><input readonly aria-label="Recovery code"><button class="btn solid">Open workspace</button>'
+  document.body.append(modal)
+  modal.querySelector('input').value=data.recovery
+  modal.querySelector('input').onclick=e=>e.target.select()
+  modal.querySelector('button').onclick=()=>modal.close()
+  modal.onclose=()=>{modal.remove();signedIn()}
+  channel?.postMessage('changed')
+  modal.showModal()
+  return
+ }
+ channel?.postMessage('changed');location.replace('/workspace'+planQuery())}
 const $=id=>document.getElementById(id)
 const message=(node,text)=>{node.textContent=text;node.hidden=!text}
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
 const money=n=>new Intl.NumberFormat('en-BW',{style:'currency',currency:'BWP',currencyDisplay:'code'}).format(n/100)
+const resultSession=a=>!['invite','revoke','recovery','bindEmail'].includes(a)
 async function request(action,data={}){
  const r=await fetch('/api/workspace',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json','X-Exenos':'workspace'},body:JSON.stringify({...data,action,guard:state?.guard})})
- if(r.status===401&&$('desk')){location.replace('/login');throw Error('Sign in again.')}
+ if(r.status===401&&$('desk')&&resultSession(action)){location.replace('/login'+planQuery());throw Error('Sign in again.')}
  const result=await r.json().catch(()=>({error:'Service unavailable. Try again shortly.'}))
  if(!r.ok||result.error)throw Error(result.error||'Unable to save. Check the fields and try again.')
  return result
@@ -30,9 +50,36 @@ function busy(form,fn){
 }
 if($('auth')){
  busy($('auth'),async data=>{
-  await request($('auth').dataset.action,{name:data.get('name'),password:data.get('password')})
-  signedIn()
+  const r=await request($('auth').dataset.action,Object.fromEntries(data))
+  $('auth').reset()
+  signedIn(r)
  })
+}
+if($('joinMode')){
+ const a=$('auth')
+ let emailAvailable=false
+ request('capabilities').then(r=>{
+  emailAvailable=r.emailRecovery===true
+  $('sendCode').hidden=!emailAvailable||a.dataset.action!=='reset'
+ }).catch(()=>{})
+ for(const mode of ['join','reset','login'])$(mode+'Mode').onclick=()=>{
+  a.dataset.action=mode
+  $('loginMode').hidden=mode==='login'
+  $('codeLabel').hidden=mode==='login'
+  a.elements.code.required=mode!=='login'
+  $('sendCode').hidden=!emailAvailable||mode!=='reset'
+  $('pwdLabel').textContent=mode==='login'?'Password':'New password'
+  $('password').autocomplete=mode==='login'?'current-password':'new-password'
+  $('password').value=a.elements.code.value=''
+  a.querySelector('[type=submit]').textContent={join:'Join workspace',login:'Log in',reset:'Reset password'}[mode]
+  $('loginHint').textContent={join:'Enter the ID and single-use invitation code from your workspace owner.',reset:emailAvailable?'Use your saved recovery code or request a code at your verified email.':'Use your saved one-time recovery code. Keep the replacement safe.',login:'Workspace creators sign in as owner.'}[mode]
+  message(a.querySelector('[role=alert]'),'')
+ }
+ $('sendCode').onclick=async()=>{
+  const {name,member}=Object.fromEntries(new FormData(a))
+  try{await request('emailReset',{name,member});$('loginHint').textContent='If eligible, check your previously verified inbox. The code expires in 15 minutes.'}
+  catch(e){message(a.querySelector('[role=alert]'),e.message)}
+ }
 }
 if($('sample'))$('sample').onclick=async e=>{
  const btn=e.currentTarget
@@ -45,23 +92,35 @@ if($('sample'))$('sample').onclick=async e=>{
 const target=$('desk')
 function row(name,value){return '<div class="pair"><span>'+name+'</span><b>'+value+'</b></div>'}
 function paint(s){
- state=s
- clearTimeout(paint.timeout)
- paint.timeout=setTimeout(()=>location.replace('/login'),Math.max(1,s.expiry-Date.now()))
- $('who').textContent=s.name
- $('membership').textContent=s.plan+' · '+s.records.length+' of '+s.limit+' saved'
+ const {recovery,invite,...data}=s
+ state=data
+ $('billingBtn').hidden=!s.billingRef
+ $('accessBtn').hidden=s.provisional||s.sample
+ if(invite||recovery){
+  $('keyTitle').textContent=invite?'Team invitation':'Save this recovery code'
+  $('keyHelp').textContent=invite?'Give this code, the workspace and member IDs to the intended teammate over a secure channel. It expires in 24 hours. Choose Join a team on the login page.':'Keep this code in a password manager. It works once and replaces your old code.'
+  $('keyText').value=invite||recovery
+  $('keyText').onclick=e=>e.target.select()
+  $('keyBox').onclose=()=>{$('keyText').value=''}
+  $('keyBox').showModal()
+ }
+  clearTimeout(paint.timeout)
+ paint.timeout=setTimeout(()=>location.replace('/login'+planQuery()),Math.max(1,s.expiry-Date.now()))
+ $('who').textContent=s.name+(s.sample?'':' / '+s.actor+' · '+s.role)
+ $('membership').textContent=s.plan==='Standard'?'Trial · '+s.remaining+' imports left'+(s.trialEnd?' · Ends '+new Date(s.trialEnd).toLocaleDateString('en-GB'):' · 14 days from first import'):s.plan+' · '+s.records.length+' of '+s.limit+' saved'
+ if(s.quota)$('membership').textContent+=' · '+s.used+' of '+s.quota+' imports'
  $('provision').hidden=!s.provisional
  $('setupNote').textContent='Your private test workspace expires at '+new Date(s.expiry).toLocaleString()+'. Set a password before logging out to keep it.'
  $('identifier').value=s.name
  $('sampleNote').hidden=!s.sample
  const size=s.records.length
  dashboard(s.records,records=>{
-  $('entries').innerHTML=records.map(x=>'<button class="entry" data-id="'+esc(x.id)+'"><span>'+esc(x.inputs.reference)+'<small>'+esc([x.inputs.site,x.inputs.period,x.evidence?.origin].filter(Boolean).join(' · '))+'</small></span><span>'+(x.inputs.closing==null?'—':money(x.inputs.closing))+'</span><span class="'+(x.review?'flag':'pass')+'">'+(x.reviewed?'Reviewed · ':'')+esc(x.outcome)+'</span><span>→</span></button>').join('')||'<p class="none">No matching documents.</p>'
+  $('entries').innerHTML=records.map(x=>'<button class="entry" data-id="'+esc(x.id)+'"><span>'+esc(x.inputs.reference)+'<small>'+esc([x.inputs.site,x.inputs.period,x.followup?.at(-1)?.stage||x.evidence?.origin].filter(Boolean).join(' · '))+'</small></span><span>'+(x.inputs.closing==null?'—':money(x.inputs.closing))+'</span><span class="'+(x.review?'flag':'pass')+'">'+(x.approved?'Approved · ':x.reviewed?'Reviewed · ':'')+esc(x.outcome)+'</span><span>→</span></button>').join('')||'<p class="none">No matching documents.</p>'
  })
  $('empty').hidden=!!size
  $('overview').hidden=!size
- $('full').hidden=size<s.limit||s.sample
- $('add').hidden=size>=s.limit||s.sample
+ $('full').hidden=!!s.remaining||s.sample
+ $('add').hidden=$('first').hidden=!s.remaining||s.sample||!['clerk','owner'].includes(s.role)
  $('loader').hidden=true
  target.hidden=false
 }
@@ -73,7 +132,7 @@ function report(x){
  $('details').innerHTML='<small>'+ (v.kind==='quote'?'QUOTATION':'INVOICE')+' &nbsp; / &nbsp; '+x.time.slice(0,10)+'</small><h3>'+(v.kind==='quote'?'Quoted total':'Account balance')+'</h3>'+
  amounts.map(([a,b])=>row(a,v[b]==null?'Unknown':money(v[b]))).join('')+
  (x.expected==null?row('Printed balance',v.closing==null?'Unknown':money(v.closing))+'<p>Balance unchecked. Some statement fields are missing.</p>':row('Calculated total',money(x.expected))+row('Printed total',money(v.closing))+info('Printed total',x.balanceDiff))+
- '<h3>Energy charge</h3>'+(x.energyExpected===null?'<p>Not checked. No usage and rate were supplied.</p>':
+ '<h3>Energy charge</h3>'+(x.energyExpected===null?'<p>'+(v.tariff?'See BPC comparison below.':'No complete flat price supplied.')+'</p>':
  row(esc(v.kwh)+' kWh × P'+esc(v.rate),money(x.energyExpected))+row('Printed energy charge',money(v.energy))+info('Energy charge',x.energyDiff))+
  '<p class="notice">'+(x.review?'Confirm the figures, adjustments and payment dates against the original bill. ':'The supplied figures agree on the checks run. ')+'These checks can overlap. They do not verify the tariff or establish a refund.</p>'
  const amount=(label,k)=>v[k]!=null?row(label,money(v[k])):''
@@ -81,23 +140,57 @@ function report(x){
  $('details').insertAdjacentHTML('afterbegin','<p>'+show+'</p>')
  $('details').insertAdjacentHTML('beforeend',
   (v.uncertainty!=null?row('Range at ±'+esc(v.uncertainty)+' kWh',money(x.low)+' – '+money(x.high)):'')+
-  (v.peak!=null?'<h3>Demand charge</h3>'+row('Measured peak / floor',esc(v.peak)+' / '+esc(v.floor)+' kVA')+
-   row('Rate per kVA','P'+esc(v.demandRate))+row('Calculated demand',money(x.demandExpected))+amount('Printed demand','demand'):'')+
+  (x.demandExpected!=null?'<h3>Demand charge</h3>'+row('Measured peak / floor',esc(v.peak)+' / '+esc(v.floor)+' '+esc(v.unit||'kVA'))+
+   row('Rate per '+esc(v.unit||'kVA'),'P'+esc(v.demandRate))+row('Calculated demand',money(x.demandExpected))+amount('Printed demand','demand'):'')+
   (v.confirmed!=null||v.altRate!=null?'<h3>Other evidence and assumptions</h3>'+amount('Ledger payments','confirmed')+
    (v.altRate!=null?row('Energy at P'+esc(v.altRate)+'/kWh',money(x.alternative)):''):'')+
+  (v.tariff?'<h3>BPC · '+esc(v.tariff)+'</h3><p>Indicative full-month comparison. Confirm class, tax basis, levy, contract terms and adjustments before raising a query.</p>'+(x.bpc?'<a href="'+esc(x.bpc.source)+'" target="_blank" rel="noopener">View schedule · '+esc(x.bpc.edition)+' ↗</a>':''):'')+
   '<h3>AXIOM findings</h3>'+x.findings.map(f=>'<section class="finding"><small class="'+(f.type==='Verified'?'pass':'flag')+'">'+esc(f.type)+'</small><b>'+esc(f.rule)+'</b><p>'+esc(f.note)+(f.amount!=null?' · '+money(f.amount):'')+'</p></section>').join('')+
   '<h3>PRISM source</h3><p>'+(x.evidence?esc(x.evidence.origin)+(x.evidence.page?' · Page '+x.evidence.page:'')+(x.evidence.sheet?' · Sheet '+x.evidence.sheet:'')+(x.evidence.line?' · Row '+x.evidence.line:'')+'<small class="fingerprint">SHA-256 · '+esc(x.evidence.hash)+'</small>':'Earlier import · No fingerprint')+'</p>'+
-  (x.sources.length?'<p>Prior bills in scope · '+x.sources.map(o=>esc(o.reference)+' ('+esc(o.period)+')').join(', ')+'</p>':'')+
-  (x.decisions.length?'<h3>Review history</h3>'+x.decisions.map(d=>row(d.reviewed?'Reviewed':'Reopened',new Date(d.time).toLocaleString())).join('')+
+  (x.sources.length?'<p>Prior bills in scope · '+x.sources.map(o=>esc(o.reference)+' ('+esc(o.period)+(o.peak?' · '+esc(o.peak)+' '+esc(o.unit):'')+')').join(', ')+'</p>':'')+
+  (x.decisions.length?'<h3>Review history</h3>'+x.decisions.map(d=>row((d.approved?'Approved':d.reviewed?'Reviewed':'Reopened')+' · '+esc(d.actor||'Earlier login'),new Date(d.time).toLocaleString())+(d.note?'<p>'+esc(d.note)+'</p>':'')).join('')+
    (x.decisions.at(-1).snapshot!==x.snapshot?'<p>Findings have changed since the last review.</p>':''):''))
+ const steps=x.followup||[],previous=steps.at(-1)
+ if(!state.sample&&v.kind!=='quote'){
+  const choices=({none:['Preparing'],Preparing:['Submitted','Closed'],Submitted:['Awaiting response','Credited','Closed'],'Awaiting response':['Submitted','Credited','Closed'],Closed:['Preparing'],Credited:['Preparing']})[previous?.stage||'none'].filter(i=>i!=='Credited'||state.role!=='reviewer')
+  $('details').insertAdjacentHTML('beforeend','<h3>Supplier follow-up</h3>'+
+   steps.map(t=>row(esc(t.stage)+' · '+esc(t.actor),new Date(t.time).toLocaleDateString())+'<p>'+esc(t.note)+(t.credit?' · Recorded credit '+money(t.credit):'')+'</p>').join('')+
+   (previous&&previous.snapshot!==x.snapshot?'<p>Recheck this case against the updated evidence.</p>':'')+
+   (state.role==='clerk'?'':'<details><summary>Record a follow-up</summary><p>Log actions taken outside EXENOS. Only record a credit after checking the supplier document. Use non-sensitive references.</p><label class="decision">Stage<select id="stage">'+choices.map(c=>'<option>'+c+'</option>').join('')+'</select></label><label class="decision">Action or evidence reference<input id="caseNote" maxlength="160"></label><label class="decision" id="creditWrap" hidden>Credit received (P)<input inputmode="decimal" id="creditValue"></label><button id="caseSave" class="btn">Record update</button></details>'))
+  if($('stage')){
+   $('stage').onchange=()=>$('creditWrap').hidden=$('stage').value!=='Credited'
+   $('caseSave').onclick=async()=>{
+    try{paint(await request('case',{id:x.id,snapshot:x.snapshot,version:previous?.time??null,stage:$('stage').value,note:$('caseNote').value,amount:$('creditValue').value}));$('result').close()}
+    catch(e){message($('reportError'),e.message)}
+   }
+  }
+ }
+ const last=x.decisions.at(-1)
+ const canReview=['owner','reviewer'].includes(state.role)&&!(state.actor===x.createdBy&&state.team?.some(t=>t.role==='reviewer'&&t.status==='Active'))
+ $('review').hidden=!canReview
+ $('source').hidden=true
+ $('remove').hidden=state.role!=='owner'||x.approved
+ $('approve').hidden=!x.reviewed||x.approved||!['owner','manager'].includes(state.role)||[last?.actor,x.createdBy].includes(state.actor)||!last?.actor||last.actor===x.createdBy
+ $('details').insertAdjacentHTML('beforeend','<p>Imported by '+esc(x.createdBy||'earlier login')+'. Approval records an internal decision only. No payment is sent.</p>'+(!canReview&&$('approve').hidden?'':'<label class="decision">Review note<input maxlength="320" id="decisionNote" placeholder="Evidence checked or follow-up needed"></label>'))
+ $('query').hidden=v.kind==='quote'
+ $('query').onclick=()=>{
+  const notes=x.findings.filter(a=>a.type!=='Opportunity').map(a=>a.rule+' · '+a.type+' — '+a.note+(a.amount!=null?' '+money(a.amount):''))
+  const text=['DRAFT · Check against original documents before sending','To the billing team','Please explain the following invoice calculation and provide supporting readings, applicable rates and adjustments.',v.reference,v.site,v.period,'Statement balance '+(v.closing==null?'unknown':money(v.closing)),'Reconstructed balance '+(x.expected==null?'unknown':money(x.expected)),...notes,x.bpc?.source,...x.sources.map(o=>[o.reference,o.period,o.peak,o.unit].join(' ')),'Please confirm the billing period, demand history and tax treatment. This is a request for clarification.'].filter(Boolean).join('\\n')
+  const a=document.createElement('a')
+  a.href=URL.createObjectURL(new Blob([text],{type:'text/plain'}));a.download='EXENOS-query.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+ }
+ $('approve').onclick=async()=>{
+  try{paint(await request('approve',{id:x.id,snapshot:x.snapshot,version:last.time,note:$('decisionNote').value}));$('result').close()}
+  catch(e){message($('reportError'),e.message)}
+ }
  $('review').textContent=x.reviewed?'Reopen':'Mark reviewed'
  $('review').onclick=async()=>{
   $('review').disabled=true
-  try{paint(await request('review',{id:x.id,snapshot:x.snapshot,reviewed:!x.reviewed}));$('result').close()}
+  try{paint(await request('review',{id:x.id,snapshot:x.snapshot,reviewed:!x.reviewed,version:last?.time??null,note:$('decisionNote').value}));$('result').close()}
   catch(e){message($('reportError'),e.message)}
   finally{$('review').disabled=false}
  }
- $('source').hidden=!x.ext
+ $('source').hidden=!x.ext||state.role!=='owner'
  $('source').onclick=async()=>{
   try{
    const file=await request('source',{id:x.id})
@@ -125,17 +218,40 @@ if($('personal'))$('personal').onclick=async e=>{
  finally{b.disabled=false}
 }
 if(target){
+ $('accessBtn').onclick=()=>{
+  $('identity').textContent=state.name+' / '+state.actor+' · '+state.role+(state.canRecover?' · Recovery code issued':' · Generate a recovery code now')+(state.emailVerified?' · Email verified':'')
+  $('people').innerHTML=(state.team||[]).map(p=>row(esc(p.id),esc(p.role+' · '+p.status))).join('')
+  $('operation').innerHTML='<option value="recovery">Replace my recovery code</option>'+(state.role==='owner'?'<option value="invite">Invite a member</option><option value="revoke">Remove a member</option>':'')+(state.mailEnabled?'<option value="bindEmail">Add recovery email</option><option value="verifyEmail">Verify email code</option>':'')
+  $('operation').onchange()
+  $('access').showModal()
+ }
+ $('operation').onchange=()=>{
+  const op=$('operation').value
+  for(const [id,visible] of Object.entries({memberFields:['invite','revoke'].includes(op),roleField:op==='invite',emailField:op==='bindEmail',verifyField:op==='verifyEmail',passField:op!=='verifyEmail'})){
+   $(id).hidden=!visible
+   $(id).querySelectorAll('input,select').forEach(i=>{i.disabled=!visible;i.required=visible})
+  }
+ }
+ $('access').onclose=()=>$('manage').reset()
+ busy($('manage'),async data=>{
+  const payload=Object.fromEntries(data)
+  if(payload.action==='revoke'&&!confirm('Permanently remove '+payload.member+' and revoke their sessions?'))return
+  const response=await request(payload.action,payload)
+  $('access').close();paint(response)
+  if(payload.action==='bindEmail')message($('deskError'),'Check your email, then choose Verify email code under Team & security.')
+ })
+ 
  const modal=$('inputDialog'),form=$('intake'),file=$('file'),fields=$('fields')
- let drafts=[],index=0,controller
+ let drafts=[],index=0,controller,started=0
  function clear(){
   controller?.abort()
-  form.reset();drafts=[];index=0;fields.replaceChildren();$('pages').replaceChildren()
+  form.reset();$('queue').replaceChildren();drafts=[];index=0;fields.replaceChildren();$('pages').replaceChildren()
   $('drafts').hidden=$('save').hidden=true
   $('upload').hidden=false
   message($('progress'),'');message($('error'),'')
  }
  function open(){
-  clear()
+  clear();started=performance.now()
   if(!modal.open)modal.showModal()
   modal.scrollTop=0
  }
@@ -145,7 +261,7 @@ if(target){
   clear()
   state=null
  }
- channel?.addEventListener('message',()=>{lock();location.replace('/login')})
+ channel?.addEventListener('message',()=>{lock();location.replace('/login'+planQuery())})
  $('register').onclick=()=>$('setup').showModal()
  busy($('secure'),async data=>{
   const s=await request('secure',{password:data.get('password')})
@@ -162,14 +278,34 @@ if(target){
  $('print').onclick=()=>window.print()
  $('exit').onclick=async()=>{
   if(state.provisional&&!confirm('This test workspace will be cleared. Cancel and set a password to keep it.'))return
-  try{await request('logout');lock();channel?.postMessage('changed');location.replace('/login')}
+  try{await request('logout');lock();channel?.postMessage('changed');location.replace('/login'+planQuery())}
   catch(e){message($('deskError'),e.message)}
  }
  function updateButton(){
+  const needs=d=>blockers(d).length||(!d.checked&&concerns(d,state.records,drafts).length)
   const count=drafts.filter(d=>!d.skip).length
-  $('save').disabled=!count||count>state.limit-state.records.length
+  const attention=drafts.filter(d=>!d.skip&&needs(d))
+  const room=state.remaining
+  $('save').disabled=!count||count>room||!!attention.length
   $('save').textContent='Check and save '+count+' document'+(count===1?'':'s')
-  message($('error'),count>state.limit-state.records.length?'Select up to '+(state.limit-state.records.length)+' documents for the remaining space.':'')
+  message($('error'),count>room?'Select up to '+room+' documents.':'')
+  $('queue').innerHTML='<b>'+count+' included · '+attention.length+' need attention</b><div class="batchbar">'+
+   (attention.length?'<button type="button" id="nextIssue">Next issue →</button>':'')+
+   (attention.length&&attention.length<count?'<button type="button" id="keepReady">Include ready only</button>':'')+
+   (count<drafts.length?'<button type="button" id="allIn">Include all</button>':'')+'</div>'
+  if($('nextIssue'))$('nextIssue').onclick=()=>render(drafts.indexOf(attention.find(d=>drafts.indexOf(d)>index)||attention[0]))
+  if($('keepReady'))$('keepReady').onclick=()=>{attention.forEach(d=>d.skip=true);render(drafts.findIndex(d=>!d.skip))}
+  if($('allIn'))$('allIn').onclick=()=>{drafts.forEach(d=>d.skip=false);render(index)}
+  drafts.forEach((d,i)=>{
+   const btn=$('pages').children[i]
+   btn.textContent=(d.skip?'– ':needs(d)?'Check · ':'')+(d.row.reference||'Document '+(i+1))
+   btn.classList.toggle('attention',!d.skip&&!!needs(d))
+  })
+  const current=drafts[index],problems=blockers(current),warnings=concerns(current,state.records,drafts)
+  const hint=[problems.length?'Required · '+problems.map(k=>labels[k]).join(', '):'',...warnings].filter(Boolean)
+  message($('attention'),hint.join(' · '))
+  $('confirmDraft').hidden=!!problems.length||!warnings.length
+  $('checked').checked=!!current.checked
  }
  function render(n){
   index=n
@@ -194,32 +330,52 @@ if(target){
    (drafts.length>1?'<label class="include"><input type="checkbox" id="include" '+(!d.skip?'checked':'')+'>Include this document</label>':'')+
    '<label>Document type<select id="kind"><option value="invoice">Invoice</option><option value="quote" '+(quote?'selected':'')+'>Quotation · excluded from expenditure</option></select></label>'+
    (notes.length?'<p class="notice">'+esc(notes.join(' '))+'</p>':'')+
+   '<p class="notice" id="attention"></p><label class="include" id="confirmDraft"><input id="checked" type="checkbox">I checked these exceptions against the source.</label>'+
    '<p>Review the figures in pula. Blank balances stay unknown. Enter 0 only when the document confirms it.</p>'+
    '<fieldset>'+group(['reference','period','site','charges','tax','closing',...(quote?[]:['opening','payments','credits'])])+'</fieldset>'+
-   '<details '+(['kwh','rate','energy','peak','floor','demandRate','demand','altRate','confirmed','uncertainty'].some(k=>v[k])?'open':'')+'><summary>Energy, demand and reconciliation</summary><p>Use complete groups for flat energy (usage, price, charge) and demand (peak, floor, rate, charge). Only apply a floor where your contract specifies it.</p><fieldset>'+group(['kwh','rate','energy','uncertainty','peak','floor','demandRate','demand','altRate',...(quote?[]:['confirmed'])])+'</fieldset></details>'
-  $('kind').onchange=e=>{v.kind=e.target.value;render(index)}
+   (quote?'':'<fieldset><label>BPC comparison<select id="tariff"><option value="">Other / flat check</option>'+['small','medium','large','mining'].map((t,i)=>'<option value="'+t+'" '+(v.tariff===t?'selected':'')+'>'+['Small business · TOU 6','Medium business · TOU 7','Large business · TOU 8','Mining · TOU 8'][i]+'</option>').join('')+'</select></label>'+(v.tariff?'<label>Measured peak unit<select id="unit"><option value="">Confirm unit</option>'+['kVA','kW'].map(u=>'<option '+(v.unit===u?'selected':'')+'>'+u+'</option>').join('')+'</select></label>':'')+'</fieldset>'+
+   (v.tariff?'<p>Full month, VAT-inclusive reference. Enter the signed adjustments already included in current charges. Confirm zero only if none. We calculate energy and the demand floor from meter history.</p>':'')+
+   (drafts.length>1&&v.tariff?'<button id="applyClass" type="button">Apply class to unclassified bills</button>':''))+
+   '<details '+(v.tariff||['kwh','rate','energy','peak','floor','demandRate','demand','altRate','confirmed','uncertainty'].some(k=>v[k])?'open':'')+'><summary>Energy, demand and reconciliation</summary><p>Enter components only for comparison. They never increase the bill total. Taxable base and VAT rate are optional evidence.</p><fieldset>'+group(v.tariff?['kwh','peak','adjustment','taxable','vatRate','confirmed','energy','rate','demand','floor','demandRate']:['kwh','rate','energy','uncertainty','peak','floor','demandRate','demand','altRate','taxable','vatRate',...(quote?[]:['confirmed'])])+'</fieldset></details>'
+  $('checked').onchange=e=>{d.checked=e.target.checked;updateButton()}
+  $('kind').onchange=e=>{d.checked=false;v.kind=e.target.value;if(v.kind==='quote'){delete v.tariff;delete v.adjustment;delete v.confirmed}render(index)}
+  if($('tariff'))$('tariff').onchange=e=>{v.tariff=e.target.value;d.checked=d.suggested=false;render(index)}
+  if($('unit'))$('unit').onchange=e=>{v.unit=e.target.value;d.checked=false;updateButton()}
+  if($('applyClass'))$('applyClass').onclick=()=>{
+   if(!confirm('Apply this tariff class to all unclassified invoices in the batch? Check for mixed accounts first.'))return
+   for(const t of drafts)if(!t.row.tariff&&t.row.kind!=='quote'&&!t.issues.includes('tariff')){t.row.tariff=v.tariff;t.checked=false}
+   render(index)
+  }
   if($('include'))$('include').onchange=e=>{d.skip=!e.target.checked;render(index)}
-  fields.querySelectorAll('[data-field]').forEach(el=>el.oninput=()=>{v[el.dataset.field]=el.value.trim()})
+  fields.querySelectorAll('[data-field]').forEach(el=>el.oninput=()=>{v[el.dataset.field]=el.value.trim();d.checked=false;updateButton()})
   updateButton()
  }
  async function read(files){
-  if(!files.length||state.sample)return
+  if(!files.length||state.sample||$('add').hidden)return
   open()
   const c=controller=new AbortController()
   const progress=t=>{if(!c.signal.aborted)message($('progress'),t)}
   $('upload').hidden=true
   try{
-   if(files.length>20||files.reduce((n,f)=>n+f.size,0)>32*1024*1024)throw Error('Choose up to 20 files totalling 32 MiB.')
+   if(files.length>50||files.reduce((n,f)=>n+f.size,0)>32*1024*1024)throw Error('Choose up to 50 files totalling 32 MiB.')
    const {readDocument}=await import('./read.mjs')
+   const failed=[]
    for(const [i,f] of files.entries()){
     const notify=t=>progress((i+1)+' / '+files.length+' · '+f.name+' · '+t)
     notify('Reading locally…')
-    const docs=await readDocument(f,notify,c.signal)
+    let docs
+    try{docs=await readDocument(f,notify,c.signal)}
+    catch(e){
+     if(c.signal.aborted)return
+     failed.push(f.name+' — '+(e.name==='PasswordException'?'Unlock this PDF.':e.message||'Try another export.'))
+     continue
+    }
     c.signal.throwIfAborted()
-    drafts.push(...docs)
+    for(const d of docs){await prepare(d,state.records,state.name);c.signal.throwIfAborted();drafts.push(d)}
     if(drafts.length>50)throw Error('Split this batch into groups of 50 or fewer.')
    }
-   progress('');render(0)
+   if(!drafts.length)throw Error(failed.join(' · ')||'No bills found.')
+   progress(failed.length?'Files excluded from this batch · '+failed.join(' · '):'');render(Math.max(0,drafts.findIndex(d=>blockers(d).length||concerns(d,state.records,drafts).length)))
   }catch(e){
    if(c.signal.aborted)return
    clear();message($('error'),e.name==='PasswordException'?'Unlock the PDF before importing.':e.message||'Could not read this file. Try another export.')
@@ -240,21 +396,47 @@ if(target){
    if(clean.kind==='quote')for(const k of ['payments','opening','credits','confirmed'])delete clean[k]
    return {row:clean,source}
   })
-  for(const [i,item] of items.entries()){
-   const v=item.row,required=['reference','charges','tax']
-   if(v.kind==='quote')required.push('closing')
-   for(const keys of [['kwh','rate','energy'],['peak','floor','demandRate','demand']])if(keys.some(k=>v[k]))required.push(...keys)
-   const missing=required.filter(k=>!v[k])
-   if(missing.length){
-    render(drafts.indexOf(drafts.filter(d=>!d.skip)[i]))
-    throw Error('Check '+missing.map(k=>labels[k]).join(', ')+'. Complete optional groups or clear them to skip.')
-   }
-  }
+  const pending=drafts.find(d=>!d.skip&&(blockers(d).length||!d.checked&&concerns(d,state.records,drafts).length))
+  if(pending){render(drafts.indexOf(pending));throw Error('Resolve the highlighted issues first.')}
   const s=await request('create',{items})
+  const elapsed=Math.ceil((performance.now()-started)/1000)
+  message($('timer'),items.length+' saved · '+elapsed+' seconds from import to save · '+Math.round(elapsed/items.length)+' seconds per document. Compare with your usual spreadsheet process.')
   paint(s);modal.close()
   if(items.length===1)report(s.records[0])
  })
- request('list').then(paint).catch(e=>message($('loader'),e.message))
+ $('billingBtn').onclick=()=>{
+  if(!state.billingRef)return
+  const plan=$('package'),packs=$('packCount')
+  const selected=new URLSearchParams(location.search).get('plan')
+  plan.value=['Growth','Enterprise'].includes(selected)?selected:state.plan==='Enterprise'?'Enterprise':'Growth'
+  packs.value='0'
+  $('usageLine').textContent=$('membership').textContent
+  $('periodLine').textContent=state.renewAt?'Term ends '+new Date(state.renewAt).toLocaleDateString('en-GB')+'.':'Choose the next term for your workspace.'
+  $('billRef').value=state.billingRef
+  $('billRef').onclick=e=>e.target.select()
+  function render(){
+   const enterprise=plan.value==='Enterprise'
+   $('packLabel').hidden=!enterprise
+   const n=enterprise?Number(packs.value):0,total=(enterprise?7500:3000)+600*n
+   $('billTotal').textContent='P'+total.toLocaleString('en-GB')+' before applicable taxes'
+   for(const [id,title] of [['paypalRequest','PayPal invoice'],['quoteRequest','procurement quote']]){
+    const body='Please prepare a '+title+' for EXENOS '+plan.value+'.\nOne month, '+n+' extra packs. Indicative price P'+total+'.\nBilling reference '+state.billingRef+'\nPlease confirm the amount, currency and service dates before payment.'
+    $(id).href='mailto:tsenangthatayotlhe04@gmail.com?subject='+encodeURIComponent('EXENOS '+plan.value+' '+title)+'&body='+encodeURIComponent(body)
+   }
+  }
+  plan.onchange=packs.onchange=render
+  render()
+  $('billingBox').showModal()
+ }
+ $('closeBill').onclick=()=>$('billingBox').close()
+ request('list').then(s=>{
+  paint(s)
+  const choice=new URLSearchParams(location.search).get('plan')
+  if(['Growth','Enterprise'].includes(choice)){
+   if(s.billingRef)$('billingBtn').click()
+   else message($('deskError'),'Billing is available to the owner after the workspace has a password.')
+  }
+ }).catch(e=>message($('loader'),e.message))
  addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
  addEventListener('pagehide',lock)
 }
