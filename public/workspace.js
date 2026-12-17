@@ -1,3 +1,4 @@
+import {preflight} from './preflight.mjs'
 import {blockers,concerns,prepare} from './batch.mjs'
 import {dashboard} from './dashboard.mjs'
 import {labels} from './extract.mjs'
@@ -150,6 +151,27 @@ function report(x){
   (x.sources.length?'<p>Prior bills in scope · '+x.sources.map(o=>esc(o.reference)+' ('+esc(o.period)+(o.peak?' · '+esc(o.peak)+' '+esc(o.unit):'')+')').join(', ')+'</p>':'')+
   (x.decisions.length?'<h3>Review history</h3>'+x.decisions.map(d=>row((d.approved?'Approved':d.reviewed?'Reviewed':'Reopened')+' · '+esc(d.actor||'Earlier login'),new Date(d.time).toLocaleString())+(d.note?'<p>'+esc(d.note)+'</p>':'')).join('')+
    (x.decisions.at(-1).snapshot!==x.snapshot?'<p>Findings have changed since the last review.</p>':''):''))
+ if(x.bpc?.floorActive)$('details').insertAdjacentHTML('beforeend',
+  '<h3>Earlier peak in effect</h3>'+row('Peak month',esc(x.bpc.peakMonth))+row('Above measured demand cost',money(x.bpc.floorImpact))+
+  '<p>This is the effect of the historical minimum on the reference charge. It is not a refund estimate.</p>')
+ if(x.influences?.length)$('details').insertAdjacentHTML('beforeend','<h3>Demand references using this peak</h3>'+
+  x.influences.map(r=>row(esc(r.period+' · '+r.reference),money(r.impact))).join(''))
+ if(x.corrections?.length)$('details').insertAdjacentHTML('beforeend','<h3>Peak correction history</h3>'+
+  x.corrections.map(c=>row(esc(c.previous+' → '+c.peak+' '+v.unit),esc(c.actor))+'<p>'+esc(c.reason)+' · '+esc(c.time.slice(0,10))+'</p>').join(''))
+ if(v.peak&&v.tariff&&!state.sample&&!state.provisional&&state.role==='owner'&&!x.approved){
+  $('details').insertAdjacentHTML('beforeend','<details class="decision"><summary>Correct measured peak</summary><p>Check the original before changing '+esc(v.peak+' '+v.unit)+'. The original reading stays in the record. Affected reports will require fresh review.</p><label>Correct reading in '+esc(v.unit)+'<input id="newPeak" inputmode="decimal" maxlength="14"></label><label>Reason<select id="peakReason"><option value="">Select a reason</option><option>Scan misread</option><option>Entry error</option><option>Revised reading</option></select></label><button id="peakSave" type="button" class="btn">Recalculate reports</button></details>')
+  $('peakSave').onclick=async()=>{
+   const peak=$('newPeak').value.trim(),reason=$('peakReason').value
+   if(!peak||!reason)return message($('reportError'),'Provide a reading and a reason.')
+   if(!confirm('Change '+v.peak+' to '+peak+' '+v.unit+' and recalculate affected reports?'))return
+   try{
+    const s=await request('correctPeak',{id:x.id,snapshot:x.snapshot,peak,reason})
+    const changed=s.records.filter(r=>r.id!==x.id&&state.records.some(old=>old.id===r.id&&old.snapshot!==r.snapshot))
+    paint(s);$('result').close()
+    message($('timer'),'Corrected peak · '+changed.length+' related reports updated. '+changed.map(r=>r.inputs.period).join(', '))
+   }catch(e){message($('reportError'),e.message)}
+  }
+ }
  const steps=x.followup||[],previous=steps.at(-1)
  if(!state.sample&&v.kind!=='quote'){
   const choices=({none:['Preparing'],Preparing:['Submitted','Closed'],Submitted:['Awaiting response','Credited','Closed'],'Awaiting response':['Submitted','Credited','Closed'],Closed:['Preparing'],Credited:['Preparing']})[previous?.stage||'none'].filter(i=>i!=='Credited'||state.role!=='reviewer')
@@ -166,7 +188,7 @@ function report(x){
   }
  }
  const last=x.decisions.at(-1)
- const canReview=['owner','reviewer'].includes(state.role)&&!(state.actor===x.createdBy&&state.team?.some(t=>t.role==='reviewer'&&t.status==='Active'))
+ const canReview=['owner','reviewer'].includes(state.role)&&!((state.actor===x.createdBy||state.actor===x.corrections?.at(-1)?.actor)&&state.team?.some(t=>t.role==='reviewer'&&t.status==='Active'))
  $('review').hidden=!canReview
  $('source').hidden=true
  $('remove').hidden=state.role!=='owner'||x.approved
@@ -242,9 +264,51 @@ if(target){
  })
  
  const modal=$('inputDialog'),form=$('intake'),file=$('file'),fields=$('fields')
- let drafts=[],index=0,controller,started=0
+ let drafts=[],index=0,controller,started=0,reading=false,preview
+ function hideEvidence(){
+  preview?.abort()
+  preview=null
+  $('evidenceView')?.replaceChildren()
+ }
+ async function inspect(d,key,button){
+  hideEvidence()
+  const view=$('evidenceView')
+  const c=preview=new AbortController()
+  const heading=document.createElement('strong'),close=document.createElement('button')
+  heading.textContent=labels[key]||key
+  close.textContent='Hide source';close.type='button'
+  close.onclick=()=>{hideEvidence();button.focus()}
+  view.append(heading,close)
+  button.closest('.sourceField').after(view)
+  const spans=d.spans[key]
+  try{
+   const {evidenceCrop}=await import('./read.mjs')
+   for(const span of spans.slice(0,4)){
+    c.signal.throwIfAborted()
+    const img=await evidenceCrop(d.original,span,c.signal)
+    c.signal.throwIfAborted()
+    const caption=document.createElement('p')
+    caption.textContent=['Page '+span.page,span.pass,span.confidence!=null?'OCR score '+Math.round(span.confidence)+'/100':'',
+     span.alternative?'Second read suggests '+span.alternative+'. Check the original.':''].filter(Boolean).join(' · ')
+    img.setAttribute('aria-label','Original source for '+heading.textContent)
+    view.append(caption,img)
+   }
+   if(spans.length>4)view.append('Additional matches in the original file.')
+  }catch{
+   if(!c.signal.aborted)view.append('Preview unavailable. Check the original file.')
+  }
+ }
+ function refreshTabs(){
+  const pages=$('pages')
+  for(let i=pages.children.length;i<drafts.length;i++){
+   const b=document.createElement('button')
+   b.type='button';b.onclick=()=>render(i)
+   pages.append(b)
+  }
+  Array.from(pages.children).forEach((b,i)=>b.setAttribute('aria-pressed',i===index))
+ }
  function clear(){
-  controller?.abort()
+  hideEvidence();controller?.abort();reading=false
   form.reset();$('queue').replaceChildren();drafts=[];index=0;fields.replaceChildren();$('pages').replaceChildren()
   $('drafts').hidden=$('save').hidden=true
   $('upload').hidden=false
@@ -282,12 +346,13 @@ if(target){
   catch(e){message($('deskError'),e.message)}
  }
  function updateButton(){
-  const needs=d=>blockers(d).length||(!d.checked&&concerns(d,state.records,drafts).length)
+  const alerts=new Map(drafts.map(d=>[d,concerns(d,state.records,drafts)]))
+  const needs=d=>blockers(d).length||alerts.get(d).some(t=>t.startsWith('Duplicate'))||(!d.checked&&alerts.get(d).length)
   const count=drafts.filter(d=>!d.skip).length
   const attention=drafts.filter(d=>!d.skip&&needs(d))
   const room=state.remaining
-  $('save').disabled=!count||count>room||!!attention.length
-  $('save').textContent='Check and save '+count+' document'+(count===1?'':'s')
+  $('save').disabled=reading||!count||count>room||!!attention.length
+  $('save').textContent=reading?'Reading batch…':'Check and save '+count+' document'+(count===1?'':'s')
   message($('error'),count>room?'Select up to '+room+' documents.':'')
   $('queue').innerHTML='<b>'+count+' included · '+attention.length+' need attention</b><div class="batchbar">'+
    (attention.length?'<button type="button" id="nextIssue">Next issue →</button>':'')+
@@ -304,21 +369,25 @@ if(target){
   const current=drafts[index],problems=blockers(current),warnings=concerns(current,state.records,drafts)
   const hint=[problems.length?'Required · '+problems.map(k=>labels[k]).join(', '):'',...warnings].filter(Boolean)
   message($('attention'),hint.join(' · '))
-  $('confirmDraft').hidden=!!problems.length||!warnings.length
+  $('confirmDraft').hidden=warnings.some(t=>t.startsWith('Duplicate'))||!!problems.length||!warnings.length
   $('checked').checked=!!current.checked
+  const bad=new Set(preflight(current.row).filter(x=>!x.ok).flatMap(x=>x.fields))
+  fields.querySelectorAll('[data-field]').forEach(el=>{
+   el.closest('label').classList.toggle('unclear',bad.has(el.dataset.field)||current.issues.includes(el.dataset.field))
+  })
+  const next=$('checkNext')
+  next.hidden=warnings.some(t=>t.startsWith('Duplicate'))||!!problems.length||!warnings.length||current.skip||!!current.checked||!attention.some(x=>x!==current)
+  next.onclick=()=>{
+   current.checked=true
+   render(drafts.indexOf(attention.find(d=>drafts.indexOf(d)>index)||attention.find(d=>d!==current)))
+  }
  }
  function render(n){
   index=n
   const d=drafts[n],v=d.row
   $('upload').hidden=true
   $('drafts').hidden=$('save').hidden=false
-  $('pages').replaceChildren(...drafts.map((item,i)=>{
-   const b=document.createElement('button')
-   b.type='button';b.textContent=(item.skip?'– ':'')+(item.row.reference||'Document '+(i+1))
-   b.setAttribute('aria-pressed',i===n)
-   b.onclick=()=>render(i)
-   return b
-  }))
+  hideEvidence();refreshTabs()
   const s=d.source
   const notes=[d.weak?'Low image confidence. Check each amount or retake the photo.':s?.ocr?'Read from an image. Verify digits against the original.':'',
    d.formula?'Uses cached spreadsheet values. Recalculate the sheet before exporting.':'',
@@ -326,17 +395,30 @@ if(target){
   const group=keys=>keys.map(k=>'<label class="'+(d.issues.includes(k)?'unclear':'')+'">'+labels[k]+(['charges','tax','reference'].includes(k)?' *':'')+
     '<input autocomplete="off" data-field="'+k+'" maxlength="'+(['reference','site'].includes(k)?48:18)+'" '+(k==='period'?'type="month"':!['reference','site'].includes(k)?'inputmode="decimal"':'')+' value="'+esc(v[k]??'')+'"></label>').join('')
   const quote=v.kind==='quote'
-  fields.innerHTML='<p class="filename">'+esc(d.filename||'Manual entry')+(s?.line?' · Row '+s.line:'')+(s?.page?' · Page '+s.page:'')+'</p>'+
-   (drafts.length>1?'<label class="include"><input type="checkbox" id="include" '+(!d.skip?'checked':'')+'>Include this document</label>':'')+
+  fields.innerHTML='<p class="filename">'+esc(d.filename||'Manual entry')+(s?.line?' · Row '+s.line:'')+(s?.page?' · Page '+s.page+(d.endPage>s.page?'–'+d.endPage:''):'')+'</p>'+
+   (drafts.length>1||reading?'<label class="include"><input type="checkbox" id="include" '+(!d.skip?'checked':'')+'>Include this document</label>':'')+
    '<label>Document type<select id="kind"><option value="invoice">Invoice</option><option value="quote" '+(quote?'selected':'')+'>Quotation · excluded from expenditure</option></select></label>'+
    (notes.length?'<p class="notice">'+esc(notes.join(' '))+'</p>':'')+
    '<p class="notice" id="attention"></p><label class="include" id="confirmDraft"><input id="checked" type="checkbox">I checked these exceptions against the source.</label>'+
    '<p>Review the figures in pula. Blank balances stay unknown. Enter 0 only when the document confirms it.</p>'+
+   '<button id="checkNext" hidden type="button">I checked the source · Next exception →</button><section id="evidenceView" aria-live="polite"></section>'+
    '<fieldset>'+group(['reference','period','site','charges','tax','closing',...(quote?[]:['opening','payments','credits'])])+'</fieldset>'+
    (quote?'':'<fieldset><label>BPC comparison<select id="tariff"><option value="">Other / flat check</option>'+['small','medium','large','mining'].map((t,i)=>'<option value="'+t+'" '+(v.tariff===t?'selected':'')+'>'+['Small business · TOU 6','Medium business · TOU 7','Large business · TOU 8','Mining · TOU 8'][i]+'</option>').join('')+'</select></label>'+(v.tariff?'<label>Measured peak unit<select id="unit"><option value="">Confirm unit</option>'+['kVA','kW'].map(u=>'<option '+(v.unit===u?'selected':'')+'>'+u+'</option>').join('')+'</select></label>':'')+'</fieldset>'+
    (v.tariff?'<p>Full month, VAT-inclusive reference. Enter the signed adjustments already included in current charges. Confirm zero only if none. We calculate energy and the demand floor from meter history.</p>':'')+
    (drafts.length>1&&v.tariff?'<button id="applyClass" type="button">Apply class to unclassified bills</button>':''))+
    '<details '+(v.tariff||['kwh','rate','energy','peak','floor','demandRate','demand','altRate','confirmed','uncertainty'].some(k=>v[k])?'open':'')+'><summary>Energy, demand and reconciliation</summary><p>Enter components only for comparison. They never increase the bill total. Taxable base and VAT rate are optional evidence.</p><fieldset>'+group(v.tariff?['kwh','peak','adjustment','taxable','vatRate','confirmed','energy','rate','demand','floor','demandRate']:['kwh','rate','energy','uncertainty','peak','floor','demandRate','demand','altRate','taxable','vatRate',...(quote?[]:['confirmed'])])+'</fieldset></details>'
+  if(d.original)for(const el of fields.querySelectorAll('[data-field],#tariff,#unit')){
+   const key=el.dataset.field||el.id
+   if(!d.spans?.[key]?.length)continue
+   const b=document.createElement('button')
+   b.type='button';b.className='sourceChip'
+   b.textContent='View source'
+   b.setAttribute('aria-label','View source for '+(labels[key]||key))
+   b.onclick=()=>inspect(d,key,b)
+   el.closest('label').before(b)
+   const wrap=document.createElement('div')
+   wrap.className='sourceField';b.before(wrap);wrap.append(b,el.closest('label'))
+  }
   $('checked').onchange=e=>{d.checked=e.target.checked;updateButton()}
   $('kind').onchange=e=>{d.checked=false;v.kind=e.target.value;if(v.kind==='quote'){delete v.tariff;delete v.adjustment;delete v.confirmed}render(index)}
   if($('tariff'))$('tariff').onchange=e=>{v.tariff=e.target.value;d.checked=d.suggested=false;render(index)}
@@ -351,35 +433,46 @@ if(target){
   updateButton()
  }
  async function read(files){
-  if(!files.length||state.sample||$('add').hidden)return
+  if(reading||!files.length||state.sample||$('add').hidden)return
   open()
   const c=controller=new AbortController()
+  reading=true
+  let session
   const progress=t=>{if(!c.signal.aborted)message($('progress'),t)}
   $('upload').hidden=true
   try{
    if(files.length>50||files.reduce((n,f)=>n+f.size,0)>32*1024*1024)throw Error('Choose up to 50 files totalling 32 MiB.')
-   const {readDocument}=await import('./read.mjs')
+   const {readDocument,createReader}=await import('./read.mjs')
+   c.signal.throwIfAborted();session=createReader(c.signal)
    const failed=[]
    for(const [i,f] of files.entries()){
     const notify=t=>progress((i+1)+' / '+files.length+' · '+f.name+' · '+t)
     notify('Reading locally…')
     let docs
-    try{docs=await readDocument(f,notify,c.signal)}
+    try{docs=await readDocument(f,notify,c.signal,session)}
     catch(e){
      if(c.signal.aborted)return
      failed.push(f.name+' — '+(e.name==='PasswordException'?'Unlock this PDF.':e.message||'Try another export.'))
      continue
     }
     c.signal.throwIfAborted()
-    for(const d of docs){await prepare(d,state.records,state.name);c.signal.throwIfAborted();drafts.push(d)}
-    if(drafts.length>50)throw Error('Split this batch into groups of 50 or fewer.')
+    if(drafts.length+docs.length>50)throw Error('Split this batch into groups of 50 or fewer.')
+    for(const d of docs){await prepare(d,state.records,state.name);c.signal.throwIfAborted()}
+    const first=!drafts.length
+    for(const old of drafts)if(old.checked&&concerns(old,state.records,[old,...docs]).some(t=>t.startsWith('Duplicate')))old.checked=false
+    drafts.push(...docs)
+    if(first)render(Math.max(0,drafts.findIndex(d=>blockers(d).length||concerns(d,state.records,drafts).length)))
+    else {refreshTabs();updateButton()}
+    if(i+1<files.length)await new Promise(resolve=>setTimeout(resolve,0))
    }
+   c.signal.throwIfAborted()
    if(!drafts.length)throw Error(failed.join(' · ')||'No bills found.')
-   progress(failed.length?'Files excluded from this batch · '+failed.join(' · '):'');render(Math.max(0,drafts.findIndex(d=>blockers(d).length||concerns(d,state.records,drafts).length)))
+   progress(failed.length?'Files excluded from this batch · '+failed.join(' · '):'')
+   reading=false;updateButton()
   }catch(e){
    if(c.signal.aborted)return
    clear();message($('error'),e.name==='PasswordException'?'Unlock the PDF before importing.':e.message||'Could not read this file. Try another export.')
-  }
+  }finally{await session?.close()}
  }
  $('manual').onclick=()=>{drafts=[{row:{},issues:[]}];render(0)}
  $('cancelBatch').onclick=clear
@@ -391,11 +484,13 @@ if(target){
   drop.ondrop=e=>{e.preventDefault();drop.classList.remove('dragging');read([...e.dataTransfer.files])}
  }
  busy(form,async()=>{
+  if(reading||!drafts.length)throw Error('Wait for the batch to finish.')
   const items=drafts.filter(d=>!d.skip).map(({row,source})=>{
    const clean={...row}
    if(clean.kind==='quote')for(const k of ['payments','opening','credits','confirmed'])delete clean[k]
    return {row:clean,source}
   })
+  if(items.length>state.remaining||!items.length)throw Error('Check the import allowance.')
   const pending=drafts.find(d=>!d.skip&&(blockers(d).length||!d.checked&&concerns(d,state.records,drafts).length))
   if(pending){render(drafts.indexOf(pending));throw Error('Resolve the highlighted issues first.')}
   const s=await request('create',{items})
