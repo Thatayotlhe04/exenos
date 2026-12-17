@@ -1,0 +1,51 @@
+import assert from 'node:assert/strict'
+import {check,parseUpload,columns} from '../lib/check.mjs'
+import {handler} from '../lib/workspace.mjs'
+import {randomBytes} from 'node:crypto'
+export async function verify(realStore){
+const sample={reference:'A-1',opening:'-5',charges:'120',tax:'10',credits:'20',payments:'50',closing:'55',kwh:'10',rate:'0.0005',energy:'0.01'}
+assert.equal(check(sample).review,false)
+assert.equal(check({...sample,closing:'55.01'}).balanceDiff,1)
+assert.equal(check({...sample,energy:'1.00'}).energyDiff,99)
+for(const bad of [{tax:'1.004'},{payments:'-10'},{rate:''},{opening:'NaN'},{reference:'<script>'},{charges:'1e5'}])assert.throws(()=>check({...sample,...bad}))
+const csv={ext:'csv',data:Buffer.from(columns.join(',')+'\n'+Object.values(sample).join(',')).toString('base64')}
+assert.equal(parseUpload(csv)[0].balanceDiff,0)
+assert.throws(()=>parseUpload({...csv,ext:'pdf'}))
+const db=new Map()
+const api=handler(realStore||{read:async k=>structuredClone(db.get(k)),save:async(k,v,tag)=>{
+ assert.equal(db.get(k)?.tag,tag)
+ db.set(k,{value:structuredClone(v),tag:(tag||0)+1})
+}})
+const call=async (body,cookie='',origin='https://test')=>{
+ const r={code:200,setHeader(k,v){if(k==='Set-Cookie')this.cookie=v.split(';')[0]},status(n){this.code=n;return this},json(data){this.data=data}}
+ await api({method:'POST',headers:{host:'test',origin,cookie,'content-type':'application/json','x-exenos':'workspace'},body},r)
+ return r
+}
+const credentials={action:'signup',name:'example',password:randomBytes(24).toString('hex')}
+assert.equal((await call(credentials,'','https://other')).code,403)
+assert.equal((await call({action:'list'})).code,401)
+const a=await call(credentials)
+assert.equal(a.code,200)
+assert(!a.data.hash)
+const b=await call({...credentials,name:'different'})
+assert.equal((await call(credentials)).code,409)
+const add=await call({action:'create',file:csv},a.cookie)
+assert.equal(add.code,200)
+const id=add.data.records[0].id
+assert.equal((await call({action:'source',id},a.cookie)).data.data,csv.data)
+assert.equal((await call({action:'list'},b.cookie)).data.records.length,0)
+for(const action of ['source','delete'])assert.equal((await call({action,id},b.cookie)).code,404)
+assert.equal((await call({action:'create',file:csv},a.cookie)).code,409)
+for(let i=2;i<=4;i++){
+ const res=await call({action:'create',row:{...sample,reference:'R'+i},plan:'Enterprise'},a.cookie)
+ assert.equal(res.code,i===4?402:200)
+}
+const logged=await call({...credentials,action:'login'})
+assert.equal(logged.data.records.length,3)
+assert.equal((await call({action:'list'},a.cookie)).code,401)
+assert.equal((await call({action:'delete',id},logged.cookie)).data.records.length,2)
+await call({action:'logout'},logged.cookie)
+assert.equal((await call({action:'list'},logged.cookie)).code,401)
+return 'Checks passed including precise arithmetic, files, cross-account isolation, limits, login rotation and logout'
+}
+await verify()
