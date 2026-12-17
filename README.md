@@ -1,23 +1,46 @@
-# EXENOS — electricity invoice pilot
+# EXENOS · Enterprise expenditure intelligence
 
-The static website is in public. The Vercel Node function in api/workspace.js calls lib/workspace.mjs and lib/check.mjs. Use Node 26 and install dependencies with npm install. Run npm test and python3 tests/site.py from this folder. Deploy this folder as a Vercel project using the Other preset with outputDirectory public. Never publish the project root as static assets. Deployments to the existing project are file-based.
+Version 5 is an electricity invoice pilot. Use fictional figures or authorised, redacted records. The seven fictional hotel statements are available from **Log in → Open hotel workspace**. Each browser session has an isolated store with an eight-hour expiry. Source file upload is disabled in that mode.
 
-## Operation
+## Running the checks
 
-Connect a dedicated private Vercel Blob store before deployment. BLOB_READ_WRITE_TOKEN is supplied to the server by the integration. Never expose it in public assets or include it in a source archive. Separate environments should use separate stores before wider use. npm run build runs account and calculation tests and repeats the handler tests with disposable, randomly prefixed records against the configured store. The build requires its credentials. It deletes the temporary keys in a finally block. On interruption check the tests/ prefix for leftovers.
+Use Node 26. No third-party runtime packages are required.
 
-The pilot uses a single password per workspace. Usernames are case-insensitive. There is no email collection, identity verification, shared team login, two-factor authentication or automated account recovery. Sign-in replaces the previous session. The server stores a salted scrypt hash and a separate session digest. The browser uses a Secure, HttpOnly, SameSite=Strict cookie with an eight-hour lifetime. POST requests require a matching HTTPS origin and a custom header. Storage paths derive from the account ID. Requests read and conditionally replace one private JSON object per workspace. No separate public file URLs are issued. A constrained sign-in counter limits repeated attempts. Front-door abuse controls, monitoring, backup and recovery, operator controls, security review and independent tenant testing are needed before wider rollout.
+- `npm test` runs offline tests for the parser, calculator, reference checks, authentication, account isolation, review workflow and ciphertext integrity.
+- `python3 tests/site.py` checks page links, forms, layout IDs and obsolete controls.
+- `npm run build` additionally runs the workspace API against an explicitly configured Supabase project. Tests use a random namespace and short-lived encrypted fixtures. Builds fail on missing configuration or failed checks. Keep deployment credentials away from untrusted branches and pull requests.
+- Vercel serves only `public/` as static content and runs `api/workspace.js` in Dublin. Use separate databases and secrets per environment. Local HTTP does not support the production origin checks and secure session cookie. Use HTTPS for browser integration testing.
 
-Standard defaults to 3 saved invoices. Optional server-only EXENOS_PLANS is a JSON map of existing lowercase workspace IDs to Growth (15) or Enterprise (50). Verify ownership before granting an entitlement and redeploy after changes. Do not preassign a workspace ID that has not been registered. No card processor or automatic subscription changes are connected. Fees and any recovery support require separate agreement. Total source storage is limited to 3 MiB per account. CSV contents are duplicated per record. There is no general-purpose CSV parser for quoted embedded commas. A one-row sample is in public/template.csv. The attached original of a PDF, PNG or JPEG is treated as untrusted evidence. There is no OCR or malware scanning. Only download files you trust. Do not use unredacted documents.
+## PRISM
 
-Checks compare closing balance to opening plus pre-tax charges and tax less credits and payments. Optionally compare a flat-rate energy charge with kWh multiplied by a unit rate. Amounts use thebe. Decimal arithmetic is exact until half-up rounding of the extension. A mismatch needs review, and these differences must not be summed. No provider-specific tariffs, demand history, live meter feeds or regulatory findings are verified online. The public example uses precomputed illustrative records. The separate offline Python engine is not bundled or invoked by this web function.
+CSV imports accept 1–50 data rows up to 32 KiB with recognised headers, optional double quotes and no embedded commas, quotes or multiline values. See `public/template.csv`. Each invoice has a unique reference. Amounts in BWP allow two decimal places, quantities three and rates six. A supply label maps to one meter. A period identifies its billing month. The pair is optional but must be unique together. Conflicts or malformed rows reject the whole batch.
 
-## Before customer launch
+A source fingerprint identifies the submitted bytes, or the normalised figures on manual entries. CSV rows retain their line number. A redacted PNG, JPEG or PDF up to 1 MiB can accompany manual entry. The signature check does not establish file safety. There is no OCR, antivirus or automatic access to ERP systems. Download only trusted files. Each CSV row retains the whole file. Total attachments per workspace are capped at 3 MiB. Deleting a record removes its copy and review history. Delete all records from a batch to remove every copy.
 
-Confirm operator identity, hosting terms, financial data handling, transfers, legal notices, deletion, incident response, retention, file scanning, access controls and payment integrations. Private Blob storage is a pilot choice with limited capacity and is not end-to-end encrypted. People with privileged storage access can see records. Never send credentials by email. No Supabase service, commercial tariff file, personal customer file or environment secret is included in this archive.
+## AXIOM
 
-## Front end, version 4
+Balance equals opening plus current pre-tax charges and tax, less credits and payments. Energy uses flat pricing. Demand uses the greater of peak and a supplied minimum, multiplied by price per kVA. Both round once, half up, to thebe. A separate reference routine checks decimal products, demand, balance identities and payment differences. An inconsistent calculation fails closed.
 
-The public pages use HTML, CSS and browser JavaScript. grid.js draws the transmission towers and landscape. preview.js cycles through illustrative invoices, checks and reports and accepts direct selection. site.js handles navigation, document examples, motion preferences and the payment calculator. The public illustrations use local data. They never upload records or query the private workspace. The authenticated client in workspace.js and the server code are unchanged from version 3.
+- The optional usage uncertainty in kWh bounds the energy extension. Differences within bounds are queries. Outside the range, the finding quantifies the minimum gap.
+- Recorded payments can be compared with an independent ledger amount. An adjacent prior monthly closing is compared with the opening for the same meter. A gap in available history is flagged.
+- Consumption at least twice the positive median of the preceding three consecutive months is an anomaly. The alternative rate is an unchanged-volume scenario before fees and tax.
+- Findings are separate. Never sum balance gaps, charge discrepancies, anomalies, ledger timing questions and opportunities. Verified means the applied check passes on the supplied evidence. No result establishes a debt or recovery.
+- Opening the workspace recomputes the ledger. A review binds to the inputs, relevant prior records and findings. The most recent 20 actions are retained per invoice. This is a single-login review aid, not an immutable audit log.
 
-Release checks include the site.py link and form tests, phone and desktop layout checks, the payment slider at P180 and P240, and the Vercel build tests described above. Opening HTML files from disk bypasses server routing. Use a server with clean URLs for navigation and deploy the function for authenticated requests.
+No authoritative BPC or WUC rate schedules, tiered or time-of-use calculations, tariff eligibility, regulatory opinions, live feeds, independent meter validation, or causal inference are enabled. The separate offline research engine is outside this web deployment.
+
+## Provisioning and security
+
+1. In a **fresh** Supabase project, apply the SQL files in `supabase/migrations` in order using an administrative migration role. Check that the scheduled expiry job runs. Keep ledger_private outside the exposed schemas.
+2. Generate two independent 32-byte random values, each encoded as 64 lowercase hex characters. Use one for access and one for encryption. Compute the SHA-256 fingerprint of the UTF-8 access string locally, without a newline. Insert **only the hex digest** into ledger_private.gate.fingerprint. Never commit or log the raw credentials.
+3. Set the server-only sensitive variable `LEDGER_STORE` to a JSON object with url (Supabase HTTPS project origin), apikey (publishable), access and key (the two hex strings). Keep an encrypted recovery copy under separate administrative control. Losing key also loses access to the slot identifiers. A key change requires an authenticated data migration. Access rotation requires an overlapping fingerprint during rollout. Neither secret goes into browser code.
+4. Workspace passwords use salted scrypt. An eight-hour Secure, HttpOnly, SameSite=Strict cookie holds a random token. A new login replaces the old session. Users must keep their ID and password. No password recovery, email verification, MFA, SSO or team seats are provided.
+5. Storage uses scoped row policies, HMAC-derived slots and AES-256-GCM encryption with per-slot keys, random nonces and bound slot identity. Only the application can decrypt through normal operation. This does not protect against compromised application infrastructure. Updates require an unchanged revision. Do not disable row policies. Monitor failed saves, database capacity, scheduler health and abuse. Rate limits use hashed network identifiers. Files and passwords must stay out of logs.
+
+## Access and billing
+
+Standard allows 3 saved invoices. Growth allows 15 and Enterprise 50. Additional access is negotiated. Only after verifying an existing workspace owner and the signed scope, set the server-only `EXENOS_PLANS` map from lowercase workspace IDs to Growth or Enterprise and redeploy. Never preassign an unregistered ID.
+
+PayPal is not a website checkout. Before commercial use confirm hosting rights, merchant eligibility, settlement currency and accepted pricing. For an approved engagement, prepare one invoice per agreed billing milestone with a unique non-sensitive reference. Keep utility files, meter identifiers and account data out of payment descriptions. Check amount, currency, recipient and authorisation before sending. Verify settlement directly with the merchant provider and record the invoice ID before granting access. Never trust a browser redirect, forwarded receipt or request parameter as payment confirmation. Reconcile refunds and reversals manually.
+
+Before processing client records, arrange independent security review, tested recovery, account lifecycle controls, legal and transfer review, document isolation and scanning, operational monitoring and tariff validation against approved rules and customer evidence.

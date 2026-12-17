@@ -8,8 +8,5 @@
   "scripts": {
     "test": "node --test tests/*.test.mjs",
     "build": "node tests/storage.mjs"
-  },
-  "dependencies": {
-    "@vercel/blob": "2.9.0"
   }
 }
