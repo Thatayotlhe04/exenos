@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import {check,parseUpload} from '../lib/prism.mjs'
+import {sheet,parseCsv,extract} from '../public/extract.mjs'
+import {check,importRow} from '../lib/prism.mjs'
 import {replay} from '../lib/axiom.mjs'
 import {assure} from '../lib/assurance.mjs'
 import {hotel} from '../lib/hotel.mjs'
@@ -22,7 +23,7 @@ assert.throws(()=>replay(rows.concat(rows[0])),e=>e.status===409)
 const gap=replay(rows.filter(x=>x.inputs.period!=='2026-11'))[0].findings
 assert(gap.some(f=>f.type==='Insufficient evidence'))
 assert(!gap.some(f=>f.type==='Anomaly'))
-const csv=text=>parseUpload({ext:'csv',data:Buffer.from(text).toString('base64')})
+const csv=text=>sheet(parseCsv(text)).map(d=>importRow({...d,source:{format:'csv',hash:'a'.repeat(64),line:d.line}}))
 const data='reference,opening,charges,tax,credits,payments,closing,period,site,DEMAND RATE,peak,demand,floor\nH1,0,200,10,0,0,210,2026-01,West,0.005,1,0.01,0'
 assert.equal(csv(data)[0].demandExpected,1)
 assert.equal(csv(data)[0].evidence.line,2)
@@ -44,3 +45,33 @@ assert.equal(bounded('1200000').outcome,'Verified')
 assert.equal(check({...base,kwh:'1',uncertainty:'2'}).low,0)
 assert.deepEqual(results[0].sources.map(s=>s.reference),['NH-0904','NH-1004','NH-1104'])
 console.log('Uncertainty boundaries and historical scopes passed')
+
+const bill=extract('Invoice No: BW-505\nBilling month: May 2026\nOpening balance P10,000.00\nCharges before tax 80000\nVAT 14% 11200\nPayments 10000\nCredits 0\nTotal due 91200')
+assert.equal(check(bill.row).balanceDiff,0)
+assert.equal(bill.row.period,'2026-05')
+assert.equal(bill.row.reference,'BW-505')
+assert.equal(extract('Total due 2\nBalance due 4').row.closing,undefined)
+assert.equal(extract('Account number: 011223344\nSubtotal 2').row.reference,undefined)
+assert.throws(()=>extract('Subtotal USD 120'))
+assert.equal(csv('Invoice No,Tax,Subtotal,Closing balance\nA1,150,"1,000.00",1150')[0].expected,null)
+const quotation=extract('Quotation no: Q12\nSubtotal 60000\nVAT 6000\nGrand Total 66000')
+assert.equal(replay([check(quotation.row)])[0].outcome,'Verified')
+const partial=check({reference:'S1',charges:'78000',tax:'1500',period:'2026-10'})
+assert.equal(replay([partial])[0].outcome,'Insufficient evidence')
+assert.equal(partial.expected,null)
+console.log('Local extraction, quotes and incomplete evidence passed')
+const {portfolio}=await import('../public/dashboard.mjs')
+const view=portfolio([...results,check(quotation.row)])
+assert.equal(view.scoped.length,7)
+assert.equal(view.total,view.parts.reduce((a,b)=>a+b))
+assert.equal(portfolio(results,3,'NORTH HOTEL').total,183500000)
+assert.equal(portfolio([partial],3).periods[0].total,undefined)
+console.log('Expenditure periods, allocation and quote exclusion passed')
+
+// A compressed two-row workbook with additional ZIP entries following the sheet.
+const {workbookParts}=await import('../public/read.mjs')
+const archive=workbookParts(new Uint8Array(Buffer.from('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','base64')))
+const xml=await archive.get('xl/worksheets/sheet1.xml')()
+assert.match(xml,/PROBE-093/)
+assert.match(xml,/308000/)
+console.log('Compressed workbook regression passed')

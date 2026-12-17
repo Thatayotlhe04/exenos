@@ -34,3 +34,16 @@ for css in root.glob('*.css'):
     s=css.read_text()
     assert s.count('{')==s.count('}'),css.name
 print('Validated ten pages, links, IDs, stylesheets and obsolete UI removal.')
+import json
+config=json.loads((root.parent/'vercel.json').read_text())
+policy={item['source']:h['value'] for item in config['headers'] for h in item['headers'] if h['key']=='Content-Security-Policy'}
+assert len(policy)==2
+for path,value in policy.items():
+    assert "'unsafe-inline'" not in value and "'unsafe-eval'" not in value
+    if path!='/readers/worker.min.js':
+        assert "'wasm-unsafe-eval'" not in value
+for page in root.glob('*.html'):
+    assert 'style="' not in page.read_text()
+assert 'readAsDataURL' not in (root/'workspace.js').read_text()
+assert 'data:encoded' not in (root/'workspace.js').read_text()
+print('Workspace upload and page policy checks passed.')
