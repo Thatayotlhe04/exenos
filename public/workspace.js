@@ -22,7 +22,7 @@ function signedIn(data){
   return
  }
  channel?.postMessage('changed');location.replace('/workspace'+planQuery())}
-const $=id=>document.getElementById(id)
+function $(id){return document.getElementById(id)}
 const message=(node,text)=>{node.textContent=text;node.hidden=!text}
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
 const money=n=>new Intl.NumberFormat('en-BW',{style:'currency',currency:'BWP',currencyDisplay:'code'}).format(n/100)
