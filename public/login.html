@@ -1,12 +1,13 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Log in — EXENOS</title><meta name="description" content="Check invoice balances, compare energy charges with your rate and keep a record of the calculations.">
 <link rel="icon" href="/mark.svg"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;450;500;550;600;650;700;750&family=Source+Serif+4:opsz,wght@48,400;48,500;48,550&display=swap">
-<link rel="stylesheet" href="/site.css"><script src="/site.js" defer></script><script src="/grid.js" defer></script><script src="/workspace.js" defer></script></head><body><main class="auth"><section class="signinScene" aria-hidden="true"><div class="sky"></div></section><div><a class="brand" href="/" aria-label="EXENOS home"><img src="/mark.svg" alt="">EXENOS</a><h1>Log in</h1><p>Access your saved invoice checks.</p>
+<link rel="stylesheet" href="/site.css"><script src="/site.js" defer></script><script src="/grid.js" defer></script><script type="module" src="/workspace.js"></script></head><body><main class="auth"><section class="signinScene" aria-hidden="true"><div class="sky"></div></section><div><a class="brand" href="/" aria-label="EXENOS home"><img src="/mark.svg" alt="">EXENOS</a><h1>Log in</h1><p>Access your saved invoice checks.</p>
  <form method="post" action="/api/workspace" id="auth" data-action="login"><label>Workspace ID<input name="name" spellcheck="false" autocomplete="username" autocapitalize="none" minlength="4" maxlength="40" required placeholder="e.g. north-mill"></label>
  <label class="secret">Password<input name="password" id="password" type="password" autocomplete="current-password" required minlength="12" maxlength="128" placeholder="At least 12 characters"></label>
  <small>Only one session can be active at a time.</small>
  <p role="alert" tabindex="-1" hidden></p><button type="submit" class="btn solid">Log in</button></form>
+ <button class="btn" type="button" id="personal">Create private test workspace →</button>
  <button class="btn" id="sample" type="button">Open hotel workspace →</button>
- <small>Explore seven fictional bills in a private eight-hour session. Use example figures only.</small>
+ <small>Test spaces are private. Set a password within eight hours to keep yours. The hotel example is separate.</small>
  <p>New to EXENOS? <a href="/signup">Sign up</a></p>
  <small><a href="/terms">Terms of use</a> · <a href="/privacy">Privacy policy</a></small></div></main></body></html>

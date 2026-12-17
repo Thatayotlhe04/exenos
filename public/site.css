@@ -569,3 +569,17 @@ input::file-selector-button{border:1px solid #d7dadc;background:#f4f6f7;padding:
  .pair{flex-wrap:wrap;gap:5px}
 }
 
+#personal.btn{width:100%;border:1px solid #c0bdcd;background:#f5f3fc;margin:6px 0;color:var(--accent-link)}
+
+[data-i="0"]{--i:0}
+[data-i="1"]{--i:1}
+[data-i="2"]{--i:2}
+[data-i="3"]{--i:3}
+[data-i="4"]{--i:4}
+[data-i="5"]{--i:5}
+[data-n="0"]{--n:0}
+[data-n="1"]{--n:1}
+[data-n="2"]{--n:2}
+[data-n="3"]{--n:3}
+[data-n="4"]{--n:4}
+[data-n="5"]{--n:5}

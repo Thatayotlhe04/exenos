@@ -41,7 +41,7 @@
      const sag=(c-a)*(.24+(j%3)*.023)
      const path='M'+a+' '+b+'Q'+((a+c)*.5)+' '+((b+d)*.5+sag)+' '+c+' '+d
      wires+='<path d="'+path+'" stroke-width="'+(i===4?1.1:.82)+'" opacity="'+[0,.32,.5,.78,.96][i]+'"/>'
-     if(j!==3&&i>1)wires+='<path class="current" pathLength="100" d="'+path+'" style="--delay:'+(-j*1.42-s*.43+i*.8)+'s"/>'
+     if(j!==3&&i>1)wires+='<path class="current" pathLength="100" d="'+path+'" data-delay="'+(-j*1.42-s*.43+i*.8)+'s"/>'
     }
    }
  }
@@ -73,7 +73,8 @@
  scene.innerHTML='<svg viewBox="0 0 1400 840" preserveAspectRatio="xMidYMin slice" fill="none"><defs>'+
  '<linearGradient id="ridge" x2="0" y2="1"><stop stop-color="#8fa6b6"/><stop offset=".34" stop-color="#e4eaed"/><stop offset=".78" stop-color="#fff"/></linearGradient>'+
  '<linearGradient id="grove" x2="0" y2="1"><stop stop-color="#aec0cb"/><stop offset=".27" stop-color="#dbe8ef"/></linearGradient><g id="tower">'+steel+'</g></defs><g>'+back+'</g><g stroke="#485867" stroke-linejoin="round">'+structure+wires+'</g>'+trees+'<g stroke="#576573" stroke-width="1.5" stroke-linecap="round">'+
- birds.map(([x,y,z],i)=>'<g transform="translate('+x+' '+y+') scale('+z+')"><path class="bird" style="animation-delay:-'+i*2.9+'s" d="M-9 -3Q-3 -3 0 2Q3 -3 9 -4"/></g>').join('')+'</g></svg>'
+ birds.map(([x,y,z],i)=>'<g transform="translate('+x+' '+y+') scale('+z+')"><path class="bird" data-delay="-'+i*2.9+'s" d="M-9 -3Q-3 -3 0 2Q3 -3 9 -4"/></g>').join('')+'</g></svg>'
+ scene.querySelectorAll('[data-delay]').forEach(node=>node.style.setProperty(node.classList.contains('bird')?'animation-delay':'--delay',node.dataset.delay))
  const noise=scene.querySelector('svg')
  const motion=matchMedia('(prefers-reduced-motion: reduce)')
  let frame

@@ -1,18 +1,45 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Workspace — EXENOS</title><meta name="description" content="Check invoice balances, compare energy charges with your rate and keep a record of the calculations.">
-<link rel="icon" href="/mark.svg"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;450;500;550;600;650;700;750&family=Source+Serif+4:opsz,wght@48,400;48,500;48,550&display=swap">
-<link rel="stylesheet" href="/site.css"><script src="/site.js" defer></script><script src="/workspace.js" defer></script></head><body><header><div class="mast"><a class="brand" href="/" aria-label="EXENOS home"><img src="/mark.svg" alt="">EXENOS</a><div class="account"><a href="/guide" target="_blank" rel="noopener">Guide ↗</a><a href="/pricing">Plans</a><button id="exit">Log out</button></div></div></header>
-<main class="wrap console"><p id="loader" role="status">Opening workspace…</p><section id="desk" hidden><div class="line"><span id="who"></span><span id="membership"></span></div>
-<div class="line"><h1>Invoices</h1><button id="add" class="btn solid">+ Add invoice</button></div>
-<p id="sampleNote" class="notice" hidden></p><p id="summary"></p><p id="deskError" hidden role="alert"></p><p class="notice" id="full" hidden>Storage limit reached. Delete an invoice or <a href="/pricing">compare plans</a>.</p>
-<section id="empty"><h2>Check your first bill</h2><p>Add a redacted bill and enter the amounts, or import a completed CSV. You’ll see the balance calculation and any difference.</p><div class="buttons"><a href="/template.csv" download>Download CSV template ↓</a><a href="/guide">Read the guide →</a></div></section>
-<section id="table"><div class="entry"><span>Invoice</span><span>Balance</span><span>Result</span><span></span></div><div id="entries"></div></section>
+<!doctype html><html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Workspace — EXENOS</title><meta name="robots" content="noindex,nofollow">
+<link rel="icon" href="/mark.svg"><link rel="stylesheet" href="/site.css"><link rel="stylesheet" href="/desk.css">
+<script type="module" src="/workspace.js"></script></head><body class="private">
+<header><div class="mast"><a class="brand" href="/" aria-label="EXENOS home"><img src="/mark.svg" alt="">EXENOS</a>
+<div class="account"><a href="/guide" target="_blank" rel="noopener">Guide ↗</a><a href="/pricing">Plans</a><button id="exit">Log out</button></div></div></header>
+<main class="wrap console">
+<p id="loader" role="status">Opening workspace…</p>
+<section id="desk" hidden>
+<div class="line"><span id="who"></span><span id="membership"></span></div>
+<div class="line headingRow"><h1>Expenditure</h1><button id="add" class="btn solid">＋ Import documents</button></div>
+<div id="provision" class="banner" hidden><span id="setupNote"></span><button id="register">Set password →</button></div>
+<div id="sampleNote" class="banner" hidden><span>Hotel example · Fictional bills, separate from your private records.</span><button id="personal">Open private workspace →</button></div>
+<p id="deskError" hidden role="alert"></p><p class="notice" id="full" hidden>Storage limit reached. Delete a record or <a href="/pricing">compare plans</a>.</p>
+<section id="empty" hidden><button id="first" class="drop"><b>Drop your first bill here</b><span>Choose a PDF, photo, spreadsheet or quotation</span></button>
+<p>PRISM reads files on this device. Only the fields you approve and a source fingerprint are saved.</p>
+<div class="buttons"><a href="/template.csv" download>Example CSV ↓</a><a href="/guide">Guide →</a></div></section>
+<section id="overview">
+<div class="metrics">
+<section class="trend">
+<div class="filters"><h2>Current charges</h2><select aria-label="Supply point" id="siteFilter"></select><select id="months" aria-label="Time range">
+<option value="0">All time</option><option value="3">3 months</option><option value="6">6 months</option><option value="12">12 months</option></select></div>
+<strong id="totalSpend"></strong><div class="chartMeta"><span id="billCount"></span><span id="chartNote" aria-live="polite"></span></div>
+<div id="plot" role="group" aria-label="Spending by month. Select a bar to filter invoices."></div>
+</section><section class="breakdown"><h2>Spending breakdown</h2><div id="allocation"></div><div id="legend"></div><small id="allocationNote"></small></section></div>
+<div class="listFilters"><button data-mode="all">Invoices <span id="allCount"></span></button><button data-mode="review">To review <span id="pending"></span></button><button data-mode="quotes">Quotes <span id="quotes"></span></button></div>
+<small id="context"></small><section id="table"><div class="entry"><span>Document</span><span>Amount due</span><span>Result</span><span></span></div><div id="entries"></div></section>
+</section>
 <div class="line"><a href="/template.csv" download>CSV template ↓</a><a href="/privacy">Privacy policy</a></div></section></main>
-<dialog id="inputDialog" aria-labelledby="addTitle"><div class="line"><h2 id="addTitle">Add invoice</h2><button data-close aria-label="Close">×</button></div>
-<p>Use only authorised, redacted records. Remove account numbers, bank details and personal information.</p>
-<form method="post" action="/api/workspace" id="intake"><div id="upload"><label>Attach a bill or import a CSV<input id="file" type="file" accept=".pdf,.jpg,.jpeg,.png,.csv"></label>
-<small>Optional · PDF, JPEG or PNG up to 1 MiB, or <a href="/template.csv" download>template CSV</a> up to 32 KiB.</small><p id="fileNote" class="notice" hidden></p>
-</div><fieldset id="figures"><div class="wide"><h4>Invoice amounts in pula</h4><p>Enter positive credits and payments. Use 0 if none.</p></div><label class="wide">Invoice label<input name="reference" required maxlength=48 placeholder="e.g. Mill-Dec"></label><label class="">Opening balance<input name="opening" required inputmode=decimal maxlength=18 placeholder="0.00"></label><label class="">Charges before tax<input name="charges" required inputmode=decimal maxlength=18 placeholder="0.00"></label><label class="">Tax<input name="tax" required inputmode=decimal maxlength=18 placeholder="0.00"></label><label class="">Credits<input name="credits" required inputmode=decimal maxlength=18 placeholder="0.00"></label><label class="">Payments<input name="payments" required inputmode=decimal maxlength=18 placeholder="0.00"></label><label class="">Printed balance<input name="closing" required inputmode=decimal maxlength=18 placeholder="0.00"></label><div class="wide"><h4>Flat-rate energy check · Optional</h4><p>Fill all three or leave blank. Include the energy charge in the total charges above.</p></div><label class="">Usage in kWh<input name="kwh"  inputmode=decimal maxlength=18 placeholder="0.00"></label><label class="">Rate in P/kWh<input name="rate"  inputmode=decimal maxlength=18 placeholder="0.00"></label><label class="">Energy charge<input name="energy"  inputmode=decimal maxlength=18 placeholder="0.00"></label><label>Usage uncertainty ± kWh<input name="uncertainty" inputmode="decimal" maxlength="18" placeholder="Optional"></label><details class="wide extras"><summary>Reconciliation and scenarios</summary><p>Use one label per meter and one invoice per month to compare periods. Ledger payments and an alternative energy rate are optional.</p><div><label>Supply point label<input name="site"  maxlength="48" placeholder="North Hotel"></label><label>Billing month<input name="period"  maxlength="18" placeholder="YYYY-MM"></label><label>Ledger payments in P<input name="confirmed" inputmode="decimal" maxlength="18" placeholder="240000"></label><label>Alternative P/kWh<input name="altRate" inputmode="decimal" maxlength="18" placeholder="1.92"></label></div><h4>Demand check</h4><p>Enter all four fields if the contract bills the greater of the peak and a fixed floor. Use 0 for no floor.</p><div><label>Measured peak in kVA<input name="peak" inputmode="decimal" maxlength="18" placeholder="300"></label><label>Contract floor in kVA<input name="floor" inputmode="decimal" maxlength="18" placeholder="350"></label><label>Rate in P/kVA<input name="demandRate" inputmode="decimal" maxlength="18" placeholder="120"></label><label>Demand charge in P<input name="demand" inputmode="decimal" maxlength="18" placeholder="60000"></label></div></details></fieldset>
-<p role="alert" tabindex="-1" hidden id="error"></p><button class="btn solid" type="submit" id="save">Check and save</button></form></dialog>
+<dialog id="setup" aria-labelledby="setupTitle"><div class="line"><h2 id="setupTitle">Keep this workspace</h2><button data-close aria-label="Close">×</button></div>
+<p>Save your workspace ID and a unique password in a password manager. There’s no email reset.</p>
+<form id="secure" method="post" action="/api/workspace"><label>Workspace ID<input readonly autocomplete="username" id="identifier"></label><label>New password<input type="password" name="password" minlength="12" maxlength="128" autocomplete="new-password" required placeholder="At least 12 characters"></label>
+<p role="alert" tabindex="-1" hidden></p><button type="submit" class="btn solid">Save password</button></form></dialog>
+<dialog id="inputDialog" aria-labelledby="addTitle"><div class="line"><h2 id="addTitle">Import documents</h2><button data-close aria-label="Close">×</button></div>
+<form method="post" action="/api/workspace" id="intake">
+<div id="upload">
+<label class="drop" id="zone"><b>Drop files or choose from device</b><span>PDF, Excel (.xlsx), CSV, TSV, JPEG, PNG or WebP</span><input id="file" type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.csv,.tsv,.xlsx"></label>
+<div class="quick"><label>Take a photo<input type="file" id="camera" capture="environment" accept="image/*"></label><button type="button" id="manual">Enter manually</button></div>
+<p>Up to 8 MiB per file, 20 pages per PDF. Originals stay on this device. Check the extracted fields before saving.</p></div>
+<p id="progress" hidden role="status"></p>
+<section id="drafts" hidden><div id="pages"></div><div id="fields"></div><button type="button" id="cancelBatch">Choose different files</button></section>
+<p role="alert" tabindex="-1" hidden id="error"></p><button class="btn solid" type="submit" id="save" hidden>Check and save</button></form></dialog>
 <dialog id="result" aria-labelledby="ref"><div class="line"><h2 id="ref"></h2><button data-close aria-label="Close">×</button></div>
 <div id="details"></div><p id="reportError" role="alert" hidden></p><div class="line"><button id="review"></button><button id="print" class="btn solid">Print / Save PDF</button><button id="source">Download file</button><button id="remove">Delete</button></div></dialog></body></html>
