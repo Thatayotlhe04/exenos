@@ -46,6 +46,45 @@ assert.equal((await call({action:'list'},a.cookie)).code,401)
 assert.equal((await call({action:'delete',id},logged.cookie)).data.records.length,2)
 await call({action:'logout'},logged.cookie)
 assert.equal((await call({action:'list'},logged.cookie)).code,401)
+assert.equal((await call({...credentials,action:'login',password:'Wrong-password'})).code,401)
+assert.equal((await call({action:'sample'},b.cookie)).code,409)
+const guest=await call({action:'sample'})
+assert.equal(guest.data.sample,true)
+assert.equal(guest.data.records.length,7)
+assert.equal((await call({action:'create',file:csv},guest.cookie)).code,403)
+const report=guest.data.records[0]
+const decision={action:'review',id:report.id,snapshot:report.snapshot,reviewed:true}
+assert.equal((await call(decision,b.cookie)).code,404)
+assert.equal((await call(decision,guest.cookie)).data.records[0].reviewed,true)
+assert.equal((await call(decision,guest.cookie)).code,409)
+assert.equal((await call({action:'delete',id:guest.data.records[3].id},guest.cookie)).data.records[0].reviewed,false)
+await call({action:'logout'},guest.cookie)
+assert.equal((await call({action:'list'},guest.cookie)).code,401)
 return 'Checks passed including precise arithmetic, files, cross-account isolation, limits, login rotation and logout'
 }
 await verify()
+
+// Local only. Verify changed ciphertext never decrypts, even for the same slot.
+async function verifyEncryption(){
+ const {ledgerStore}=await import('../lib/store.mjs')
+ const original=globalThis.fetch
+ let body
+ try{
+  globalThis.fetch=async(_,init)=>{
+   if(init.method==='POST')body=JSON.parse(init.body)
+   return Response.json([body])
+  }
+  const store=ledgerStore({url:'https://aaaaaaaaaaaaaaaaaaaa.supabase.co',apikey:'example',
+   access:randomBytes(32).toString('hex'),key:randomBytes(32).toString('hex')})
+  await store.save('one',{reference:'fictional-bill'})
+  assert(!JSON.stringify(body).includes('fictional-bill'))
+  assert.equal((await store.read('one')).value.reference,'fictional-bill')
+  await assert.rejects(store.read('two'))
+  const bytes=Buffer.from(body.payload,'base64')
+  bytes[bytes.length-1]^=1
+  body.payload=bytes.toString('base64')
+  await assert.rejects(store.read('one'))
+ }finally{globalThis.fetch=original}
+}
+await verifyEncryption()
+console.log('Encryption integrity and slot binding passed')

@@ -1,17 +1,22 @@
-// End-to-end request handler verification against isolated, disposable keys.
+import './engine.test.mjs'
 import {randomUUID} from 'node:crypto'
-import {del} from '@vercel/blob'
-import {store} from '../api/workspace.js'
+import assert from 'node:assert/strict'
+import {ledgerStore} from '../lib/store.mjs'
 import {verify} from './api.test.mjs'
-if(!process.env.BLOB_READ_WRITE_TOKEN)throw Error('Private store missing')
-process.env.EXENOS_BUILD_TEST='1'
-const root='tests/'+randomUUID()+'/'
-const targets=new Set()
-try{
- console.log(await verify({
-  read:key=>store.read(root+key),
-  save(key,value,tag){targets.add(root+key+'.json'); return store.save(root+key,value,tag)}
- }))
-}finally{
- if(targets.size)await del([...targets])
-}
+if(!process.env.LEDGER_STORE)throw Error('Missing production configuration')
+const config=JSON.parse(process.env.LEDGER_STORE)
+const scope=randomUUID()+'/'
+const store=ledgerStore(config,scope)
+const other=ledgerStore({...config,access:'0'.repeat(64)},scope)
+const key='canary'
+await store.save(key,{counter:1})
+const a=await store.read(key)
+assert.equal(a.value.counter,1)
+assert.equal(await other.read(key),null)
+await assert.rejects(()=>other.save('denied',{x:1}),/Store 40[13]/)
+await store.save(key,{counter:2},a.tag)
+await assert.rejects(()=>store.save(key,{counter:3},a.tag),e=>e.status===409)
+assert.equal((await store.read(key)).value.counter,2)
+console.log('RLS and version checks passed')
+console.log(await verify(store))
+
