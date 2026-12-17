@@ -1,4 +1,29 @@
-# EXENOS 8 • Evidence and limitations
+# EXENOS 9 · ParseJudge
+
+## Development runs on 17 December 2026
+
+These are synthetic regression tests in Node on Vercel. All test images use one generated English invoice layout. The checks use the actual PDF.js, Tesseract.js and business logic with a Node canvas adapter. No company statements appear in the image corpus.
+
+| Check | v8 baseline | v9 candidate |
+|---|---:|---:|
+| Correct fields across eight images | 102/120 | 120/120 |
+| OCR workers started | 8 | 1 |
+| OCR calls including retries | 10 | 13 |
+| Time inside scan calls | 12.317 s | 9.765 s |
+| Deliberate energy discrepancy retained | 1/1 | 1/1 |
+
+The baseline used v8 recognition and its second-pass conflict handling. The candidate used a shared worker. Single-run timings vary with infrastructure. Images cover clean, skew, uneven shadow, JPEG compression, blur, faint print, combined degradation and an incorrect charge. The 15 fields include document type, identifiers and period. Exact match uses the expected normalised string for each field.
+
+An extended candidate run processed 50 native PDFs in 314 ms without OCR. It separated a 12-page bundle with explicit invoice numbers. A second batch of 50 rendered images with varied identifiers and seven image conditions matched 750/750 fields. The first result took 1.177 seconds. The batch took 52.207 seconds including decoding, checks and replay. Of the 50, 42 reconciled and eight preserved a deliberate P60,000 difference each. Rendering fixtures, staff time, browser UI, storage and reporting time are excluded. These figures do not estimate customer throughput.
+
+All OCR drafts still require source confirmation. Zero incorrect automatic acceptances with zero accepted scans yields no estimate of the false acceptance probability. Arithmetic consistency, scan confidence and scan accuracy are different quantities. No automatic digit repairs. Run npm run parsejudge with -- --portfolio for the extended test. Normal builds run the smaller suite.
+
+## Independent validation still required
+
+Hold out authorised samples from unseen sites, periods and layouts. Include credits, actual and estimated readings, partial bills, demand ratchets, poor phone photos, discontinuous bundles and genuine disputed bills. Two reviewers should independently transcribe the evidence and resolve disagreements before scoring. Split by customer and layout before tuning. Count absent fields, false extras, wrong invoice joins, silent passes, missed errors and value at risk separately. Measure each format on the customer's usual laptop. Time the same 30–50 meter close with Excel and EXENOS in counterbalanced order, including corrections, approvals and rejected files. Do not publish a time-saving or unattended accuracy claim from generated fixtures.
+
+## Prior v8 evidence
+
 
 ## Meter comparison
 

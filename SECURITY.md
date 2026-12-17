@@ -1,6 +1,6 @@
 # Security policy
 
-EXENOS 8 is a pilot. Only the current version receives fixes. An independent assessment is still required before confidential enterprise deployments.
+EXENOS 9 is a pilot. Only the current version receives fixes. An independent assessment is still required before confidential enterprise deployments.
 
 ## Report a problem privately
 
@@ -17,3 +17,9 @@ Email tsenangthatayotlhe04@gmail.com with the affected route, date and time, rel
 - For suspected compromise, restrict affected access, preserve redacted evidence, revoke sessions and affected grants, assess notification duties, restore with verified backups and recheck controls. Never roll back to a release that ignores the paid term table.
 
 Known limits include no MFA or SSO, manual payment reconciliation, limited retained decision history and unverified real-world OCR performance. This policy does not certify security or regulatory compliance.
+
+## Document review
+
+A file and its text boxes live only in the open import flow. Keep other people away from an unlocked device. Closing the dialog releases references and cancels the active reader. Browser garbage collection and disk caches are outside the application's control. A document hash is not proof of authenticity. The browser flags retries and arithmetic differences. The server always validates the submitted fields independently.
+
+Only a permanent workspace owner can correct a recorded tariff peak. Corrections keep the same units and record reason codes, actors and previous values. Reopen approvals before changing the source. A changed dependency invalidates later approval snapshots. Check the source separately before relying on a correction. The pilot history is limited to ten corrections per record and follows the record's deletion lifecycle.
