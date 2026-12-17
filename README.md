@@ -1,2 +1,17 @@
-# exenos
-Enterprise expenditure intelligence. Electricity invoice verification and workspace pilot.
+# EXENOS — electricity invoice pilot
+
+The static website is in public. The Vercel Node function in api/workspace.js calls lib/workspace.mjs and lib/check.mjs. Use Node 26 and install dependencies with npm install. Run npm test and python3 tests/site.py from this folder. Deploy this folder as a Vercel project using the Other preset with outputDirectory public. Never publish the project root as static assets. Deployments to the existing project are file-based.
+
+## Operation
+
+Connect a dedicated private Vercel Blob store before deployment. BLOB_READ_WRITE_TOKEN is supplied to the server by the integration. Never expose it in public assets or include it in a source archive. Separate environments should use separate stores before wider use. npm run build runs account and calculation tests and repeats the handler tests with disposable, randomly prefixed records against the configured store. The build requires its credentials. It deletes the temporary keys in a finally block. On interruption check the tests/ prefix for leftovers.
+
+The pilot uses a single password per workspace. Usernames are case-insensitive. There is no email collection, identity verification, shared team login, two-factor authentication or automated account recovery. Sign-in replaces the previous session. The server stores a salted scrypt hash and a separate session digest. The browser uses a Secure, HttpOnly, SameSite=Strict cookie with an eight-hour lifetime. POST requests require a matching HTTPS origin and a custom header. Storage paths derive from the account ID. Requests read and conditionally replace one private JSON object per workspace. No separate public file URLs are issued. A constrained sign-in counter limits repeated attempts. Front-door abuse controls, monitoring, backup and recovery, operator controls, security review and independent tenant testing are needed before wider rollout.
+
+Standard defaults to 3 saved invoices. Optional server-only EXENOS_PLANS is a JSON map of existing lowercase workspace IDs to Growth (15) or Enterprise (50). Verify ownership before granting an entitlement and redeploy after changes. Do not preassign a workspace ID that has not been registered. No card processor or automatic subscription changes are connected. Fees and any recovery support require separate agreement. Total source storage is limited to 3 MiB per account. CSV contents are duplicated per record. There is no general-purpose CSV parser for quoted embedded commas. A one-row sample is in public/template.csv. The attached original of a PDF, PNG or JPEG is treated as untrusted evidence. There is no OCR or malware scanning. Only download files you trust. Do not use unredacted documents.
+
+Checks compare closing balance to opening plus pre-tax charges and tax less credits and payments. Optionally compare a flat-rate energy charge with kWh multiplied by a unit rate. Amounts use thebe. Decimal arithmetic is exact until half-up rounding of the extension. A mismatch needs review, and these differences must not be summed. No provider-specific tariffs, demand history, live meter feeds or regulatory findings are verified online. The public example uses precomputed illustrative records. The separate offline Python engine is not bundled or invoked by this web function.
+
+## Before customer launch
+
+Confirm operator identity, hosting terms, financial data handling, transfers, legal notices, deletion, incident response, retention, file scanning, access controls and payment integrations. Private Blob storage is a pilot choice with limited capacity and is not end-to-end encrypted. People with privileged storage access can see records. Never send credentials by email. No Supabase service, commercial tariff file, personal customer file or environment secret is included in this archive.
