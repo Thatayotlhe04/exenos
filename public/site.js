@@ -34,7 +34,7 @@ if(lab){
  function display(i){
   step=i
   lab.dataset.step=i
-  lab.querySelector('.stamp span').textContent=['Checking CSV fields','Recalculating balance','P60.00 to review'][i]
+  lab.querySelector('.stamp span').textContent=['Checking CSV fields','Recalculating balance','P60,000.00 to review'][i]
   sheets.forEach((sheet,n)=>{
    sheet.classList.toggle('active',n===i+1)
    sheet.setAttribute('aria-hidden',String(n!==i+1))
@@ -57,7 +57,7 @@ const payment=document.querySelector('#payment')
 if(payment){
  const money=n=>'P'+n.toLocaleString('en-GB',{minimumFractionDigits:2})
  function update(){
-  const n=Number(payment.value),calc=1560-n,diff=1380-calc
+  const n=Number(payment.value),calc=1560000-n,diff=1380000-calc
   document.querySelector('output').textContent=money(n)
   document.getElementById('calc').textContent=money(calc)
   document.getElementById('diff').textContent=money(Math.abs(diff))
@@ -65,7 +65,7 @@ if(payment){
   payment.setAttribute('aria-valuetext',money(n))
  }
  payment.oninput=update
- document.getElementById('reset').onclick=()=>{payment.value=240;update()}
+ document.getElementById('reset').onclick=()=>{payment.value=240000;update()}
  update()
 }
 

@@ -1,2 +1,2 @@
-reference,opening,charges,tax,credits,payments,closing,kwh,rate,energy
-Example-01,240,1200,120,0,240,1380,600,2,1200
+reference,opening,charges,tax,credits,payments,closing,kwh,rate,energy,site,period,peak,floor,demandRate,demand,confirmed,altRate,uncertainty
+NH-1204,240000,1200000,120000,0,240000,1380000,600000,2,1200000,North Hotel,2026-12,,,,,240000,1.92,0

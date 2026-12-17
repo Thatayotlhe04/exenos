@@ -29,16 +29,28 @@ if($('auth')){
   location.replace('/workspace')
  })
 }
+if($('sample'))$('sample').onclick=async e=>{
+ const btn=e.currentTarget
+ btn.disabled=true
+ btn.textContent='Opening workspace…'
+ try{await request('sample');location.replace('/workspace')}
+ catch(err){message($('auth').querySelector('[role=alert]'),err.message)}
+ finally{btn.disabled=false;btn.textContent='Open hotel workspace →'}
+}
 let state
 const target=$('desk')
 function row(name,value){return '<div class="pair"><span>'+name+'</span><b>'+value+'</b></div>'}
 function paint(s){
  state=s
+ clearTimeout(paint.timeout)
+ paint.timeout=setTimeout(()=>location.replace('/login'),Math.max(1,s.expiry-Date.now()))
  $('who').textContent=s.name
  $('membership').textContent=s.plan+' · '+s.records.length+' of '+s.limit+' saved'
+ $('upload').hidden=s.sample
+ message($('sampleNote'),s.sample?'Fictional hotel portfolio · Use sample figures only. This session ends at '+new Date(s.expiry).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})+' or when you log out. Open North Hotel’s December bill to see the P60,000 difference.':'')
  const size=s.records.length
- $('summary').textContent=size?size+' saved · '+s.records.filter(x=>x.review).length+' need review':'No invoices yet'
- $('entries').innerHTML=s.records.map(x=>'<button class="entry" data-id="'+x.id+'"><span>'+esc(x.inputs.reference)+'<small>'+x.time.slice(0,10)+' · '+(x.ext||'Manual entry').toUpperCase()+'</small></span><span>'+money(x.inputs.closing)+'</span><span class="'+(x.review?'flag':'pass')+'">'+(x.review?'Review':'Matched')+'</span><span>→</span></button>').join('')
+ $('summary').textContent=size?size+' saved · '+s.records.filter(x=>x.review&&!x.reviewed).length+' need review':'No invoices yet'
+ $('entries').innerHTML=s.records.map(x=>'<button class="entry" data-id="'+x.id+'"><span>'+esc(x.inputs.reference)+'<small>'+esc(x.inputs.site?x.inputs.site+' · '+x.inputs.period:x.time.slice(0,10))+' · '+(x.ext||x.evidence?.origin||'Manual entry').toUpperCase()+'</small></span><span>'+money(x.inputs.closing)+'</span><span class="'+(x.review?'flag':'pass')+'">'+(x.reviewed?'Reviewed · ':'')+esc(x.outcome)+'</span><span>→</span></button>').join('')
  $('empty').hidden=!!size
  $('full').hidden=size<s.limit
  $('add').hidden=size>=s.limit
@@ -57,6 +69,27 @@ function report(x){
  '<h3>Energy charge</h3>'+(x.energyExpected===null?'<p>Not checked. No usage and rate were supplied.</p>':
  row(esc(v.kwh)+' kWh × P'+esc(v.rate),money(x.energyExpected))+row('Printed energy charge',money(v.energy))+info('Energy charge',x.energyDiff))+
  '<p class="notice">'+(x.review?'Confirm the figures, adjustments and payment dates against the original bill. ':'The supplied figures agree on the checks run. ')+'These checks can overlap. They do not verify the tariff or establish a refund.</p>'
+ const amount=(label,k)=>v[k]!=null?row(label,money(v[k])):''
+ const show=v.site?esc(v.site)+' · '+esc(v.period):'Invoice'
+ $('details').insertAdjacentHTML('afterbegin','<p>'+show+'</p>')
+ $('details').insertAdjacentHTML('beforeend',
+  (v.uncertainty!=null?row('Range at ±'+esc(v.uncertainty)+' kWh',money(x.low)+' – '+money(x.high)):'')+
+  (v.peak!=null?'<h3>Demand charge</h3>'+row('Measured peak / floor',esc(v.peak)+' / '+esc(v.floor)+' kVA')+
+   row('Rate per kVA','P'+esc(v.demandRate))+row('Calculated demand',money(x.demandExpected))+amount('Printed demand','demand'):'')+
+  (v.confirmed!=null||v.altRate!=null?'<h3>Other evidence and assumptions</h3>'+amount('Ledger payments','confirmed')+
+   (v.altRate!=null?row('Energy at P'+esc(v.altRate)+'/kWh',money(x.alternative)):''):'')+
+  '<h3>AXIOM findings</h3>'+x.findings.map(f=>'<section class="finding"><small class="'+(f.type==='Verified'?'pass':'flag')+'">'+esc(f.type)+'</small><b>'+esc(f.rule)+'</b><p>'+esc(f.note)+(f.amount!=null?' · '+money(f.amount):'')+'</p></section>').join('')+
+  '<h3>PRISM source</h3><p>'+(x.evidence?esc(x.evidence.origin)+(x.evidence.line?' · Row '+x.evidence.line:'')+'<small class="fingerprint">SHA-256 · '+esc(x.evidence.hash)+'</small>':'Earlier import · No fingerprint')+'</p>'+
+  (x.sources.length?'<p>Prior bills in scope · '+x.sources.map(o=>esc(o.reference)+' ('+esc(o.period)+')').join(', ')+'</p>':'')+
+  (x.decisions.length?'<h3>Review history</h3>'+x.decisions.map(d=>row(d.reviewed?'Reviewed':'Reopened',new Date(d.time).toLocaleString())).join('')+
+   (x.decisions.at(-1).snapshot!==x.snapshot?'<p>Findings have changed since the last review.</p>':''):''))
+ $('review').textContent=x.reviewed?'Reopen':'Mark reviewed'
+ $('review').onclick=async()=>{
+  $('review').disabled=true
+  try{paint(await request('review',{id:x.id,snapshot:x.snapshot,reviewed:!x.reviewed}));$('result').close()}
+  catch(e){message($('reportError'),e.message)}
+  finally{$('review').disabled=false}
+ }
  $('source').hidden=!x.ext
  $('source').onclick=async()=>{
   try{
@@ -80,7 +113,7 @@ function report(x){
 if(target){
  const form=$('intake'),file=$('file')
  function reset(){
-  form.reset();$('figures').disabled=$('figures').hidden=false
+  form.reset();form.querySelector("details").open=false;$('figures').disabled=$('figures').hidden=false
   $('save').textContent='Check and save'
   message($('fileNote'),'');message($('error'),'')
  }
