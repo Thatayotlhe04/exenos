@@ -15,3 +15,9 @@ Checks compare closing balance to opening plus pre-tax charges and tax less cred
 ## Before customer launch
 
 Confirm operator identity, hosting terms, financial data handling, transfers, legal notices, deletion, incident response, retention, file scanning, access controls and payment integrations. Private Blob storage is a pilot choice with limited capacity and is not end-to-end encrypted. People with privileged storage access can see records. Never send credentials by email. No Supabase service, commercial tariff file, personal customer file or environment secret is included in this archive.
+
+## Front end, version 4
+
+The public pages use HTML, CSS and browser JavaScript. grid.js draws the transmission towers and landscape. preview.js cycles through illustrative invoices, checks and reports and accepts direct selection. site.js handles navigation, document examples, motion preferences and the payment calculator. The public illustrations use local data. They never upload records or query the private workspace. The authenticated client in workspace.js and the server code are unchanged from version 3.
+
+Release checks include the site.py link and form tests, phone and desktop layout checks, the payment slider at P180 and P240, and the Vercel build tests described above. Opening HTML files from disk bypasses server routing. Use a server with clean URLs for navigation and deploy the function for authenticated requests.
