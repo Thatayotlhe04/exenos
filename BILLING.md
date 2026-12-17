@@ -1,4 +1,4 @@
-# Operator guide for EXENOS 8
+# Operator guide for EXENOS 9
 
 The workspace owner chooses Billing. An invoice request opens in their mail app and includes a non-secret billing reference. Each registered account has a stable reference derived by the backend, separate from its vault slot. An email does not grant access.
 

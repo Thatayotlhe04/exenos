@@ -74,13 +74,23 @@ function rowBuilder(){
  }
  return {set,result:()=>({row,issues:[...issues].filter(k=>!row[k]||conflict.has(k))})}
 }
+export function fieldLabel(line){
+ const key=clean(line)
+ return names.find(([label])=>key===label||key.startsWith(label+' '))?.[1]
+}
 export function extract(text){
  if(text.length>500000)throw Error('Too much text in this document. Split it by bill.')
  if(foreign.test(text))throw Error('Check currency. This workspace only compares BWP documents.')
  const {set,result}=rowBuilder()
- set('kind',/\b(?:quotation|quote|estimate)\b/i.test(text)?'quote':'invoice')
+ const quote=/^\s*(?:document type\s*[:=]?\s*)?(?:quotation|quote|estimate)(?:\s*(?:no\.?|number|ref|#|total|:)(?:\s|:|$)|\s*$)/im.test(text)
+ const bill=/^\s*(?:(?:tax|electricity)\s+)?invoice(?:\s|:|$)/im.test(text)
+ set('kind',quote&&!bill?'quote':'invoice')
  const bpc=/botswana power corporation/i.test(text)
- const lines=text.split(/\r?\n/).map(l=>l.trim()).filter(Boolean)
+ const lines=text.split(/\r?\n/).map(l=>l.trim()).filter(Boolean).flatMap(l=>{
+  if(l.length>500||!(/\s{3,}/.test(l)))return [l]
+  const cells=l.split(/\s{3,}/)
+  return cells.every(c=>fieldLabel(c)&&/\d/.test(c))?cells:[l]
+ })
  for(let i=0;i<lines.length;i++){
   const raw=lines[i]
   if(raw.length>500)continue
@@ -107,6 +117,7 @@ export function extract(text){
   if(ext){set('kwh',ext[1]);set('rate',ext[2]);set('energy',ext[3])}
  }
  const draft=result()
+ if(quote&&bill||/\bestimate(?:d)?\b/i.test(text))draft.issues.push('kind')
  if(bpc){
   // Older statements show a separate levy after VAT. Require review of its
   // inclusion, rather than silently adding it to ambiguous current charges.

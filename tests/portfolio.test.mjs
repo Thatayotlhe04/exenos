@@ -70,6 +70,7 @@ for(let i=0;i<13;i++){
  if(i===12)console.log('650 bills, response bytes',Buffer.byteLength(JSON.stringify(x.data)))
 }
 await send(clerk,'create',{row},402)
+await send(clerk,'correctPeak',{id:report.id,snapshot:report.snapshot,reason:'Scan misread',peak:'900'},403)
 const decision={id:report.id,snapshot:report.snapshot,reviewed:true}
 await send(clerk,'review',decision,403)
 await send(manager,'approve',decision,409)
@@ -110,3 +111,28 @@ item.value.trialStart=Date.now()-15*86400000
 await send(trial,'create',{row},402)
 assert.equal((await send(trial,'list')).data.records.length,49)
 console.log('Team roles, reset, separate sessions, BPC history and trial checks passed')
+
+// A single correction changes December, while unrelated histories stay intact.
+const hist=await send(null,'signup',{name:'history',password})
+const corrected=await send(hist,'create',{items:docs.map((d,i)=>({row:d.row,source:{ocr:i===0,hash:'b'.repeat(64),format:'pdf',page:1}}))})
+const june=corrected.data.records.at(-1),dec=corrected.data.records[0]
+assert(dec.findings.some(f=>f.rule==='Prior scan evidence'))
+assert(june.influences.some(i=>i.period==='2026-12'))
+await send(hist,'review',{id:dec.id,snapshot:dec.snapshot,reviewed:true})
+const correction={id:june.id,snapshot:june.snapshot,reason:'Scan misread',peak:'900'}
+await send(hist,'correctPeak',{...correction,peak:'-500'},400)
+await send(hist,'correctPeak',{...correction,reason:'unknown'},400)
+const changed=(await send(hist,'correctPeak',correction)).data
+const changedJune=changed.records.at(-1),changedDec=changed.records[0]
+assert.equal(changedJune.corrections[0].previous,'400')
+assert.equal(changedJune.corrections[0].actor,'owner')
+assert.equal(changedDec.bpc.demand-dec.bpc.demand,14494076)
+assert(!changedDec.reviewed)
+assert.notEqual(changedDec.snapshot,dec.snapshot)
+assert.equal(changed.remaining,corrected.data.remaining)
+await send(hist,'correctPeak',correction,409)
+const restored=(await send(hist,'correctPeak',{...correction,peak:'400',snapshot:changedJune.snapshot})).data.records[0]
+assert.equal(restored.bpc.demand,dec.bpc.demand)
+assert(!restored.reviewed)
+assert.notEqual(restored.snapshot,dec.snapshot)
+console.log('Peak corrections, audit trail, stale submissions and dependent reviews passed')

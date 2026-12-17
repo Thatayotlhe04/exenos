@@ -126,3 +126,18 @@ body.private{font:15px/1.5 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Ari
 #billTotal{font-size:20px}
 
 #billingBox [hidden]{display:none!important}
+
+.sourceField{min-width:0}
+.sourceChip,#checkNext,#evidenceView button{font-size:13px;font-weight:550;color:#55428b}
+.sourceChip{float:right;padding:3px 0}
+#fields .sourceField input,#fields .sourceField select{clear:both;display:block}
+#fields .unclear input{background:#fffbf3}
+#checkNext{margin:0 0 12px;padding:8px 12px;background:#f1eef9;border-radius:6px}
+#evidenceView{grid-column:1/-1;padding:14px;background:#f5f4fa;border-radius:9px;border:1px solid #e5e2ee}
+#evidenceView:empty{display:none}
+#evidenceView button{float:right}
+#evidenceView canvas{display:block;max-width:100%;max-height:200px;height:auto;object-fit:contain;background:#fff}
+#evidenceView p{font-size:13px;margin:8px 0;color:#514962}
+#fields .sourceField label{display:block}
+#drafts [hidden]{display:none!important}
+#progress:not([hidden]){padding:10px 0;font-size:14px}

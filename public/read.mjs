@@ -74,63 +74,183 @@ async function workbook(bytes){
  }
  return sheets
 }
+import {layout,tsvWords,pdfWords,fromLines,groupPages} from './layout.mjs'
+import {preflight} from './preflight.mjs'
+const canvas=(w,h)=>{
+ if(!(w>0&&h>0)||w*h>6000000||Math.max(w,h)>5000)fail('Unsupported image dimensions.')
+ const el=document.createElement('canvas')
+ el.width=Math.ceil(w);el.height=Math.ceil(h)
+ const c=el.getContext('2d',{willReadFrequently:true})
+ c.fillStyle='#fff';c.fillRect(0,0,el.width,el.height)
+ return el
+}
+function rotate(source,angle){
+ if(!angle)return source
+ const c=canvas(source.width,source.height),g=c.getContext('2d')
+ g.translate(c.width/2,c.height/2);g.rotate(angle)
+ g.drawImage(source,-c.width/2,-c.height/2)
+ return c
+}
+// Estimate the slope only with several long, consistent OCR lines.
+function correction(words){
+ const rows=new Map(),slopes=[]
+ for(const w of words){
+  if(!rows.has(w.line))rows.set(w.line,[])
+  rows.get(w.line).push(w)
+ }
+ for(const row of rows.values()){
+  const a=row[0],b=row.at(-1)
+  if(b.x-a.x<6*a.h)continue
+  const slope=(b.y+b.h-a.y-a.h)/(b.x+b.w/2-a.x-a.w/2)
+  if(Math.abs(slope)<.14)slopes.push(slope)
+ }
+ if(slopes.length<4)return 0
+ const mid=slopes.sort((a,b)=>a-b)[Math.floor(slopes.length/2)]
+ return Math.abs(mid)>.014&&slopes.filter(x=>Math.abs(x-mid)<.018).length>=slopes.length*.6?-Math.atan(mid):0
+}
+// Local illumination normalisation on a copy. Never alter the evidence image.
+function normalise(source){
+ const {width:w,height:h}=source,c=canvas(w,h),g=c.getContext('2d')
+ g.drawImage(source,0,0)
+ const image=g.getImageData(0,0,w,h),p=image.data
+ const stride=w+1,sums=new Uint32Array(stride*(h+1))
+ for(let y=0;y<h;y++){
+  let acc=0
+  for(let x=0;x<w;x++){
+   const i=4*(y*w+x)
+   acc+=p[i]=(p[i]*77+p[i+1]*150+p[i+2]*29)>>8
+   sums[(y+1)*stride+x+1]=sums[y*stride+x+1]+acc
+  }
+ }
+ for(let y=0;y<h;y++){
+  const a=Math.max(0,y-30),b=Math.min(h,y+31)
+  for(let x=0;x<w;x++){
+   const l=Math.max(0,x-30),r=Math.min(w,x+31),i=4*(y*w+x)
+   const mean=(sums[b*stride+r]-sums[b*stride+l]-sums[a*stride+r]+sums[a*stride+l])/((r-l)*(b-a))
+   p[i]=p[i+1]=p[i+2]=255+3*(p[i]-mean)
+  }
+ }
+ g.putImageData(image,0,0)
+ return c
+}
+function crop(source,box,magnification){
+ const x=Math.max(0,Math.floor(box.x-6)),y=Math.max(0,Math.floor(box.y-5))
+ const w=Math.min(source.width-x,Math.ceil(box.right-x+6)),h=Math.min(source.height-y,Math.ceil(box.bottom-y+5))
+ const z=Math.min(magnification,1500/w,480/h)
+ const out=canvas(w*z+20,h*z+20)
+ out.getContext('2d').drawImage(source,x,y,w,h,10,10,w*z,h*z)
+ return out
+}
 let ocrLib
-async function recognise(canvas,notify,signal){
+async function startWorker(log,errorHandler){
  const base=location.origin+'/readers'
  ocrLib??=new Promise((resolve,reject)=>{
   const s=document.createElement('script')
   s.src=base+'/tesseract.min.js'
-  s.onload=resolve;s.onerror=()=>reject(Error('OCR could not load. Check your connection.'))
+  s.onload=resolve;s.onerror=()=>reject(Error('The local reader could not load.'))
   document.head.append(s)
- })
+ }).catch(e=>{ocrLib=null;throw e})
  await ocrLib
- signal.throwIfAborted()
- let worker,timer
- const timeout=new Promise((_,reject)=>{
-  timer=setTimeout(()=>reject(Error('Image processing timed out. Try a closer photo.')),90000)
-  signal.addEventListener('abort',()=>reject(signal.reason),{once:true})
- })
- const run=async()=>{
-  let failed
-  const error=new Promise((_,reject)=>{failed=()=>reject(Error('Could not initialise the local text reader.'))})
-  const create=Tesseract.createWorker('eng',1,{
-   workerPath:base+'/worker.min.js',corePath:base,langPath:base,workerBlobURL:false,gzip:false,
-   cacheMethod:'none',errorHandler:failed,logger:m=>{if(m.status==='recognizing text')notify('Reading text · '+Math.round(m.progress*100)+'%')}
-  })
-  worker=await Promise.race([create,error])
-  signal.throwIfAborted()
-  const first=(await Promise.race([worker.recognize(canvas,{rotateAuto:true}),error])).data
-  const score=d=>{
-   const a=extract(d.text)
-   return d.confidence+['charges','tax','closing','period','reference','kwh','meter'].filter(k=>a.row[k]).length*10-a.issues.length*5
-  }
-  if(first.confidence>=85&&extract(first.text).row.charges&&extract(first.text).row.tax)return first
-  notify('Improving contrast and reading again…')
-  const ctx=canvas.getContext('2d'),img=ctx.getImageData(0,0,canvas.width,canvas.height)
-  for(let i=0;i<img.data.length;i+=4){
-   const g=img.data[i]*.299+img.data[i+1]*.587+img.data[i+2]*.114
-   img.data[i]=img.data[i+1]=img.data[i+2]=(g-155)*1.7+155
-  }
-  ctx.putImageData(img,0,0)
-  const second=(await Promise.race([worker.recognize(canvas,{rotateAuto:true}),error])).data
-  const best=score(second)>score(first)?second:first
-  const a=extract(first.text).row,b=extract(second.text).row
-  const conflicts=Object.keys(a).filter(k=>b[k]&&a[k]!==b[k])
-  return {...best,conflicts}
+ return Tesseract.createWorker('eng',1,{workerPath:base+'/worker.min.js',corePath:base,
+  langPath:base,workerBlobURL:false,gzip:false,cacheMethod:'none',errorHandler,logger:log})
+}
+function scanLines(words,page,pass,angle){
+ const {lines,uncertain}=layout(words,page,pass)
+ for(const line of lines)line.angle=angle
+ const d=fromLines(lines)
+ return {...d,lines,page,ocr:true,layoutWarning:uncertain}
+}
+const mainKeys=['reference','meter','period','charges','tax','closing','kwh','energy','peak','payments','opening']
+const score=d=>mainKeys.filter(k=>d.row[k]!=null).length*10-Math.min(9,d.issues.length)
+const numericKeys=new Set('opening charges tax credits payments closing kwh energy peak demand rate taxable'.split(' '))
+export function createReader(signal,factory=startWorker){
+ let current=null,closed=false,notify=()=>{}
+ // Serial, batch-scoped worker. Reset on a failed job and terminate late starts.
+ function stop(){
+  const old=current
+  current=null
+  if(old?.worker)return old.worker.terminate()
  }
- try{return await Promise.race([run(),timeout])}finally{clearTimeout(timer);await worker?.terminate()}
+ function close(){closed=true;signal.removeEventListener('abort',close);return stop()}
+ signal.addEventListener('abort',close,{once:true})
+ async function scan(source,status,page){
+  signal.throwIfAborted()
+  if(closed)fail('Batch closed.')
+  notify=status
+  let timer,cancel
+  const guard=new Promise((_,reject)=>{
+   cancel=()=>reject(signal.reason)
+   timer=setTimeout(()=>reject(Error('Scan timed out. Try a clearer photo.')),90000)
+   signal.addEventListener('abort',cancel,{once:true})
+  })
+  if(!current){
+   const entry=current={}
+   entry.failed=new Promise((_,reject)=>entry.reject=reject)
+   entry.failed.catch(()=>{})
+   entry.loading=factory(m=>{
+    if(current===entry&&m.status==='recognizing text')notify('Reading text · '+Math.round(m.progress*100)+'%')
+   },()=>entry.reject(Error('Local OCR failed.'))).then(w=>{
+    if(current!==entry){w.terminate();throw Error('Batch ended.')}
+    return entry.worker=w
+   })
+  }
+  const job=current
+  const run=async()=>{
+   const worker=await job.loading
+   const read=async img=>tsvWords((await worker.recognize(img,{}, {text:true,tsv:true})).data.tsv)
+   const words=await read(source)
+   signal.throwIfAborted()
+   const first=scanLines(words,page,'Original',0)
+   const angle=correction(words)
+   let best=first,aligned=source
+   if(angle||!first.row.charges||!first.row.tax||!first.row.closing||score(first)<40){
+    notify('Checking illumination and alignment…')
+    const rotated=rotate(source,angle)
+    const second=scanLines(await read(normalise(rotated)),page,'Local contrast',angle)
+    if(score(second)>score(first)||angle&&score(second)===score(first)){best=second;aligned=rotated}
+    const other=best===first?second:first
+    for(const [k,v] of Object.entries(other.row)){
+     if(best.row[k]!==undefined&&v!==best.row[k]){
+      best.spans[k]=[...(first.spans[k]||[]),...(second.spans[k]||[])]
+      delete best.row[k];best.issues.push(k)
+     }else if(best.row[k]===undefined&&numericKeys.has(k)){
+      best.issues.push(k);best.spans[k]??=other.spans[k]
+     }
+    }
+   }
+   const failed=new Set(preflight(best.row).filter(c=>!c.ok).flatMap(c=>c.fields))
+   const candidates=Object.keys(best.spans).filter(k=>{
+    const [line]=best.spans[k]
+    return numericKeys.has(k)&&best.row[k]&&best.spans[k].length===1&&line.number&&
+     (line.confidence<78||failed.has(k))&&/^[\d,.]+$/.test(line.text.split(/\s+/).at(-1))
+   }).sort((a,b)=>best.spans[a][0].confidence-best.spans[b][0].confidence)
+   for(const k of candidates.slice(0,2)){
+    signal.throwIfAborted()
+    const line=best.spans[k][0]
+    const image=crop(aligned,line.number,2.5)
+    notify('Checking a printed amount…')
+    const {data}=await worker.recognize(normalise(image),{tessedit_pageseg_mode:'7',tessedit_char_whitelist:'0123456789.,-'},{text:true})
+    const value=data.text.trim()
+    // A retry may add a warning, never substitute or clear a discrepancy.
+    if(/^\d{1,10}(?:\.\d{1,6})?$/.test(value.replaceAll(',',''))&&Number(value.replaceAll(',',''))!==Number(best.row[k])){
+     best.issues.push(k);line.alternative=value
+    }
+   }
+   for(const [k,spans] of Object.entries(best.spans))if(spans.some(l=>l.confidence<78))best.issues.push(k)
+   best.issues=[...new Set(best.issues)]
+   best.weak=best.lines.some(l=>l.confidence<78)
+   return best
+  }
+  try{return await Promise.race([run(),guard,job.failed])}
+  catch(e){await stop();throw e}
+  finally{clearTimeout(timer);signal.removeEventListener('abort',cancel);notify=()=>{}}
+ }
+ return {scan,close}
 }
-const canvas=(w,h)=>{
- const el=document.createElement('canvas')
- el.width=Math.ceil(w);el.height=Math.ceil(h)
- if(!w||!h||w*h>6000000||Math.max(w,h)>5000)fail('Unsupported image dimensions.')
- const c=el.getContext('2d',{willReadFrequently:true})
- c.fillStyle='#fff';c.fillRect(0,0,w,h)
- return el
-}
-async function pdf(bytes,notify,signal){
- const lib=await import('/readers/pdf.mjs')
- lib.GlobalWorkerOptions.workerSrc='/readers/pdf.worker.mjs'
+async function openPdf(bytes,signal,fn,injected){
+ const lib=injected||await import('/readers/pdf.mjs')
+ if(!injected)lib.GlobalWorkerOptions.workerSrc='/readers/pdf.worker.mjs'
+ signal.throwIfAborted()
  const task=lib.getDocument({data:bytes,isEvalSupported:false,enableXfa:false,useSystemFonts:true,maxImageSize:18000000,
   disableFontFace:true,stopAtErrors:true,useWasm:false,enableScripting:false})
  const abort=()=>task.destroy()
@@ -138,42 +258,83 @@ async function pdf(bytes,notify,signal){
  try{
   const doc=await task.promise
   if(doc.numPages>20)fail('Split this PDF into files of up to 20 pages.')
+  return await fn(doc,lib)
+ }finally{signal.removeEventListener('abort',abort);await task.destroy()}
+}
+function view(page){
+ const dims=page.getViewport({scale:1})
+ return page.getViewport({scale:Math.min(3,2400/Math.max(dims.width,dims.height))})
+}
+async function renderPage(page){
+ const viewport=view(page),el=canvas(viewport.width,viewport.height)
+ await page.render({viewport,canvasContext:el.getContext('2d'),annotationMode:0}).promise
+ return el
+}
+export async function pdf(bytes,notify,signal,reader,injected){
+ return openPdf(bytes,signal,async(doc,lib)=>{
   const pages=[]
   for(let n=1;n<=doc.numPages;n++){
    signal.throwIfAborted()
    notify('Reading page '+n+' of '+doc.numPages)
-   const page=await doc.getPage(n),rows=[]
-   const content=await page.getTextContent()
-   if(content.items.length>30000)fail('Too many text fragments on one page.')
-   for(const it of content.items.filter(i=>i.str?.trim()).sort((a,b)=>b.transform[5]-a.transform[5])){
-    const y=it.transform[5]
-    if(!rows.length||Math.abs(rows.at(-1).y-y)>3)rows.push({y,parts:[]})
-    rows.at(-1).parts.push(it)
+   const page=await doc.getPage(n)
+   try{
+    const content=await page.getTextContent()
+    if(content.items.length>30000)fail("Too many text fragments on this page.")
+    const {lines,uncertain}=layout(pdfWords(content.items,view(page),lib.Util.transform),n,'PDF text')
+    const draft=fromLines(lines)
+    const marker=lines.some(l=>/\bpage\s+[2-9]\d*\s*(?:of|\/)\s*\d+/i.test(l.text))
+    if(!draft.row.charges&&!draft.row.closing&&!draft.row.energy&&!draft.row.demand&&!draft.row.peak&&!(marker&&lines.length>3&&draft.row.kwh)){
+     const scan=await reader.scan(await renderPage(page),notify,n)
+     // Keep reliable pagination on text-only continuation pages.
+     if(!scan.lines.length&&lines.length)pages.push({...draft,lines,page:n,layoutWarning:true})
+     else{
+      for(const k of ['reference','period','meter']){
+       if(draft.row[k]&&draft.row[k]!==scan.row[k]){
+        scan.issues.push(k);scan.layoutWarning=true
+        scan.lines.push(...(draft.spans[k]||[]))
+       }
+      }
+      if(!scan.lines.some(l=>/\bpage\s+\d+/i.test(l.text)))scan.lines.push(...lines.filter(l=>/\bpage\s+\d+/i.test(l.text)))
+      const merged=fromLines(scan.lines)
+      scan.issues=[...new Set([...scan.issues,...merged.issues])]
+      for(const k of ['reference','period','meter'])if(draft.row[k])scan.row[k]=merged.row[k]
+      pages.push(scan)
+     }
+    }else pages.push({...draft,lines,page:n,layoutWarning:uncertain})
+   }finally{page.cleanup()}
+  }
+  return groupPages(pages).map(({pages:g,boundary})=>{
+   const d=fromLines(g.flatMap(p=>p.lines))
+   for(const p of g)if(p.ocr){
+    for(const k of p.issues){
+     if(p.row[k]===undefined&&p.spans[k]?.length>1)delete d.row[k]
+     d.issues.push(k)
+     if(p.spans[k])d.spans[k]=p.spans[k]
+    }
    }
-   const text=rows.map(r=>r.parts.sort((a,b)=>a.transform[4]-b.transform[4]).map(it=>it.str).join(' ')).join('\n')
-   const draft=extract(text)
-   if(text.trim().length<20||(!draft.row.charges&&!draft.row.closing&&!draft.row.energy)){
-    const dims=page.getViewport({scale:1})
-    const viewport=page.getViewport({scale:Math.min(3,2400/Math.max(dims.width,dims.height))})
-    const el=canvas(viewport.width,viewport.height)
-    await page.render({viewport,canvasContext:el.getContext('2d'),annotationMode:0}).promise
-    const read=await recognise(el,notify,signal)
-    pages.push({...read,page:n,ocr:true})
-   }else pages.push({page:n,text})
-   page.cleanup()
-  }
-  const groups=[]
-  for(const page of pages){
-   const ref=extract(page.text).row.reference
-   if(!groups.length||ref&&groups.at(-1).ref&&ref!==groups.at(-1).ref)groups.push({ref,pages:[]})
-   groups.at(-1).ref||=ref
-   groups.at(-1).pages.push(page)
-  }
-  return groups.map(g=>({...extract(g.pages.map(p=>p.text).join('\n')),page:g.pages[0].page,
-   conflicts:g.pages.flatMap(p=>p.conflicts||[]),ocr:g.pages.some(p=>p.ocr),weak:g.pages.some(p=>p.confidence<78)}))
- }finally{signal.removeEventListener('abort',abort);await task.destroy()}
+   return {...d,issues:[...new Set(d.issues)],boundary,page:g[0].page,endPage:g.at(-1).page,
+    layoutWarning:g.some(p=>p.layoutWarning),ocr:g.some(p=>p.ocr),weak:g.some(p=>p.weak)}
+  })
+ },injected)
 }
-export async function readDocument(file,notify,signal){
+async function photo(file){
+ const image=await createImageBitmap(file)
+ try{
+  const scale=Math.min(2,2350/Math.max(image.width,image.height))
+  const el=canvas(image.width*scale,image.height*scale)
+  el.getContext('2d').drawImage(image,0,0,el.width,el.height)
+  return el
+ }finally{image.close()}
+}
+// Reopen the original only on demand. The File reference and coordinates
+// belong solely to the open import dialog, never to a saved record.
+export async function evidenceCrop(file,span,signal){
+ const page=file.name.toLowerCase().endsWith('.pdf')?
+  await openPdf(new Uint8Array(await file.arrayBuffer()),signal,async doc=>renderPage(await doc.getPage(span.page))):await photo(file)
+ signal.throwIfAborted()
+ return crop(rotate(page,span.angle),span.box,2)
+}
+export async function readDocument(file,notify,signal,reader){
  const ext=file.name.split('.').pop().toLowerCase()
  if(!file.size||file.size>cap)fail('Choose a non-empty file up to 8 MiB.')
  const bytes=new Uint8Array(await file.arrayBuffer())
@@ -191,23 +352,17 @@ export async function readDocument(file,notify,signal){
    }
    drafts.push(...records.map(d=>({...d,sheet:table.number,formula:table.formula})))
   }
- }else if(ext==='pdf')drafts=await pdf(bytes,notify,signal)
+ }else if(ext==='pdf')drafts=await pdf(bytes,notify,signal,reader)
  else if(['jpg','jpeg','png','webp'].includes(ext)){
-  const image=await createImageBitmap(file)
-  try{
-   const scale=Math.min(2,2350/Math.max(image.width,image.height))
-   const el=canvas(image.width*scale,image.height*scale)
-   el.getContext('2d').drawImage(image,0,0,el.width,el.height)
-   const result=await recognise(el,notify,signal)
-   drafts=[{...extract(result.text),ocr:true,conflicts:result.conflicts,weak:result.confidence<78}]
-  }finally{image.close()}
+  drafts=[await reader.scan(await photo(file),notify,1)]
  }else fail('Choose a PDF, JPG, PNG, WebP, XLSX, TSV or CSV file.')
  if(!drafts.length)fail('No document rows found.')
  return drafts.map((d,i)=>{
   const {row,issues,line,page,sheet}=d
-  for(const k of d.conflicts||[]){delete row[k];if(!issues.includes(k))issues.push(k)}
+
   if(!row.reference)issues.push('reference')
   if(!row.reference)row.reference='Doc-'+hash.slice(0,8)+'-'+(i+1)
-  return {...d,row,issues,source:{format:ext,hash,line,page,sheet,ocr:!!d.ocr},filename:file.name}
+  delete d.lines
+  return {...d,row,issues,original:d.spans?file:undefined,source:{format:ext,hash,line,page,sheet,ocr:!!d.ocr},filename:file.name}
  })
 }
