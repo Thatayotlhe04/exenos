@@ -20,6 +20,7 @@ const invoice=async(bad=false,count=1,offset=425,control=null)=>{
  for(let i=0;i<count;i++){
   const page=pdf.addPage([600,720])
   const lines=['Electricity invoice','Invoice number EX-'+(offset+i),'Meter number MT-'+(offset+i),'Billing month December 2026','Opening balance 10,000.00','Current charges 170,000.00','Taxable base 170,000.00','VAT 14% 23,800.00','Credits 3,500.00','Payments 1,500.00','Amount due 198,800.00','Usage 100000','Unit rate 1.10','Energy charge '+(bad?'170,000.00':'110,000.00'),'Page 1 of 1']
+  if(Array.isArray(control))lines.splice(3,1,...control)
   if(control==='missing-tax')lines.splice(7,1)
   if(control==='broken-sequence')lines[14]='Page 1 of 2'
   for(const [j,text] of lines.entries())page.drawText(text,{x:44,y:660-j*42,size:18,font})
@@ -183,6 +184,23 @@ try{
  challenge('bundle',grouped,r=>r[0].report=r[1].report,/report identity/)
  finish('digitalDispute',[await observe(await single(await invoice(true)),'digital')])
  await exceptions()
+ for(const [printed,expected,ready] of [
+  [['Invoice date 2027-01-15','Service period 1 Dec 2026 to 31 Dec 2026'],'2026-12',true],
+  [['Invoice date 2027-01-15'],'2027-01',false],
+  [['Billing period 31/02/2026'],undefined,false],
+  [['Billing period 12 Dec 2026 to 11 Jan 2027'],undefined,false]
+ ]){
+  const d=await single(await invoice(false,1,935,printed))
+  const r=await observe(d,'digital')
+  assert.equal(r.row.period,expected)
+  assert.equal(r.ready,ready)
+  if(ready){
+   assert.equal(r.report.inputs.period,expected)
+   assert.equal(d.spans.period[0].page,1)
+   assert.match(d.spans.period[0].text,/Service period/)
+  }else assert(d.issues.includes('period'))
+ }
+ console.log('EVAL billing month 4/4 PDF routing controls passed')
  assert.equal(stats.starts,0,'Digital controls must never need OCR')
  const good=await render(await invoice()),bad=await render(await invoice(true))
  const rows=[]

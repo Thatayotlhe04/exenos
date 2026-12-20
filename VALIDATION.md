@@ -1,5 +1,27 @@
 # EXENOS · Internal evaluation record
 
+## Billing month and dated invoice comparisons · 20 December 2026
+
+**Observation.** A January issue date could displace the December service month even with perfect input text. The browser also accepted impossible dates. The new parser distinguishes these fields. It keeps an issue date alone as a suggestion requiring review. A range crossing months needs review. Ambiguous day and month order requires confirmation. Previously saved records are unchanged.
+
+| Targeted cases | Parent 45b22af | Revised reader |
+|---|---:|---:|
+| Correct month and endpoints including deliberate blanks | 9/24 | 24/24 |
+| Ready without warning | 17 | 12 |
+| Ready despite wrong dates or required review | 11 | 0 |
+| Required review missed, included above | 9 | 0 |
+
+These 24 generated cases target known date failures. They are development controls. They cannot estimate field accuracy, exposure or staff time on customer invoices. Readiness means the import checks show no warning or blocker. It does not approve payment. The date change trades five fewer ready drafts for six more correctly ready drafts on this set.
+
+**Reproduction.** Run `node tests/reader.test.mjs` and `node tests/eval.test.mjs`. For a paired replay, use the same current `measureMonths` from `tests/billing-month.mjs` with each trusted checkout’s `extract` from `public/extract.mjs` and the namespace from `public/batch.mjs`. The result includes an ordered chain over fixture decisions. Verify it against the separately retained checkpoint with `verifyMonths`. The chain covers only this generated test. Anyone who can replace both code and checkpoint could rewrite it. Production audit history requires separate controls.
+
+- Parent `45b22af24b7c64fb0035eaa1eb91660154d3c2b2` produced `b824f4c66a6e4aa0ee74cdcecb26088a45c6729fa6c9317ebca9a85df01ced18`.
+- Reader `88c35b7` produced `74dedea8fe8b7a462eeb00370632d53376857b3976d4921c6dfa62c0b70fe42f`.
+
+**Build.** Isolated preview `dpl_Cq3KZAQTs9itXoAhuojGLBJU7LvN` passed the full Node 26.15.1 suite. All four new native PDF date controls passed without OCR. Fifty generated scans matched 750 fields and retained all eight planted discrepancies in 53.788 seconds. All scans still require review. The two paired layouts matched 210 fields each. All 72 historical tariff comparisons and 96 worksheet amount checks passed. The dependency audit reported zero findings. Ten local test files, static checks for ten pages and the separate worksheet comparison passed. No customer bills or model training were involved.
+
+**Rollout.** Keep the current production deployment pending independent review and isolated storage tests. This patch changes no schema, stored reports or tariff authority. If rolled back, require manual checks of imported months and recheck affected records against the originals. Preserve earlier decisions.
+
 ## A1–A3 review · 20 December 2026
 
 **Disposition.** Engineering checks passed. Keep v9 live pending the storage and human release checks below. No new tariff coverage, training or customer-data reuse is authorised. See [invoice model decision](INVOICE-MODELS.md).

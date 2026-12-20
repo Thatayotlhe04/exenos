@@ -167,6 +167,12 @@ const numericKeys=new Set('opening charges tax credits payments closing kwh ener
 // Preserve both locations for review. Never choose between conflicting terms.
 const terms=['estimatedDemand','specialTerms','serviceStart','serviceEnd']
 export function reconcileTerms(best,other){
+ // A second pass can read a damaged month even when the first looks valid.
+ if(other.issues.includes('period')&&!other.issueDateOnly){
+  delete best.row.period
+  if(!best.issues.includes('period'))best.issues.push('period')
+  best.spans.period=[...new Set([...(best.spans.period??[]),...(other.spans.period??[])])]
+ }
  for(const k of terms){
   if(other.row[k]===undefined&&!other.issues.includes(k))continue
   if(other.row[k]!==undefined&&best.row[k]===other.row[k])continue
@@ -312,7 +318,7 @@ export async function pdf(bytes,notify,signal,reader,injected){
       if(!scan.lines.some(l=>/\bpage\s+\d+/i.test(l.text)))scan.lines.push(...lines.filter(l=>/\bpage\s+\d+/i.test(l.text)))
       const merged=fromLines(scan.lines)
       scan.issues=[...new Set([...scan.issues,...merged.issues])]
-      for(const k of ['reference','period','meter'])if(draft.row[k])scan.row[k]=merged.row[k]
+      for(const k of ['reference','period','meter'])if(draft.row[k]&&!(k==='period'&&scan.issues.includes(k)))scan.row[k]=merged.row[k]
       pages.push(scan)
      }
     }else pages.push({...draft,lines,page:n,layoutWarning:uncertain})
@@ -322,7 +328,7 @@ export async function pdf(bytes,notify,signal,reader,injected){
    const d=fromLines(g.flatMap(p=>p.lines))
    for(const p of g)if(p.ocr){
     for(const k of p.issues){
-     if(p.row[k]===undefined&&(terms.includes(k)||p.spans[k]?.length>1))delete d.row[k]
+     if(p.row[k]===undefined&&(k==='period'||terms.includes(k)||p.spans[k]?.length>1))delete d.row[k]
      d.issues.push(k)
      if(p.spans[k])d.spans[k]=p.spans[k]
     }

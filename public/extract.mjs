@@ -1,3 +1,4 @@
+import {civil,month,interval} from './calendar.mjs'
 // PRISM, in the browser. No source bytes or unrecognised fields leave this module.
 export const labels={
  estimatedDemand:'Estimated demand',specialTerms:'Special contract terms',
@@ -12,7 +13,8 @@ const aliases={
  specialTerms:'special terms|special contract terms',
  serviceStart:'service start|service start date|service from',serviceEnd:'service end|service end date|service to',
  reference:'reference|invoice|invoice number|invoice no|invoice id|invoice ref|bill no|bill number|document no|quote number|quotation no|quote no|quotation number|ref',
- period:'period|month|billing period|billing month|period ending|invoice date|bill date|statement date|billing date|date of invoice|quote date|service month',
+ period:'period|month|billing period|billing month|period ending|service month|service period',
+ issued:'invoice date|bill date|statement date|billing date|date of invoice|quote date',
  meter:'meter no|meter number|meter id|meter serial number|meter serial|meter code',tariff:'tariff class|customer class|tariff category|bpc class|type of user',unit:'demand unit|peak unit',adjustment:'net adjustments|signed adjustments|adjustments incl vat|signed adjustments incl vat',vatRate:'vat rate|vat percent',taxable:'taxable base|vat base|taxable amount',site:'site|site label|supply point|site name|location|branch|property',
  opening:'opening balance|previous balance|balance b fwd|previous account balance|balance brought forward|brought forward|balance b f|balance bf|balance forward|prior balance',
  charges:'subtotal of current charges|sub total of current charges|current charges|charges before tax|current charges before tax|charges excl vat|electricity charges excl vat|current month charges excl vat|total charges excl vat|charges excluding vat|current charges excl vat|current charges excluding vat|total before tax|net charges|subtotal|sub total|net amount|total excl vat|total excluding vat|total charges before tax',
@@ -32,20 +34,8 @@ const clean=s=>String(s).toLowerCase().replace(/[^a-z0-9]+/g,' ').trim()
 const names=Object.entries(aliases).flatMap(([k,v])=>[...new Set([k.toLowerCase(),...v.split('|')])].map(n=>[n,k])).sort((a,b)=>b[0].length-a[0].length)
 const dict=new Map(names)
 const foreign=/\b(USD|EUR|GBP|ZAR|AUD|CAD|JPY|INR|KES|NAD)\b|[$€£]/i
-function month(raw){
- let s=raw.trim()
- const named=s.match(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[\s./-]+(20\d\d|19\d\d)\b/i)
- if(named)return named[2]+'-'+String(1+'jan feb mar apr may jun jul aug sep oct nov dec'.indexOf(named[1].toLowerCase())/4).padStart(2,'0')
- const iso=s.match(/^(19\d\d|20\d\d)[./-](0?[1-9]|1[0-2])(?:[./-]\d{1,2})?$/)
- if(iso)return iso[1]+'-'+iso[2].padStart(2,'0')
- const local=s.match(/^(?:\d{1,2}[./-])?(0?[1-9]|1[0-2])[./-](19\d\d|20\d\d)$/)
- if(local)return local[2]+'-'+local[1].padStart(2,'0')
- if(/^\d{5}$/.test(s)&&+s>=25569&&+s<73050)return new Date((Number(s)-25569)*86400000).toISOString().slice(0,7)
- return ''
-}
 function value(k,raw){
  let s=String(raw).trim()
- if(k==='period')return month(s)
  if(k==='specialTerms'||k==='estimatedDemand'){
   if(/^(yes|true|1)$/i.test(s))return true
   if(/^(no|false|0)$/i.test(s))return false
@@ -53,11 +43,7 @@ function value(k,raw){
   if(k==='estimatedDemand'&&/^(actual|measured)$/i.test(s))return false
   return ''
  }
- if(k==='serviceStart'||k==='serviceEnd'){
-  if(!/^(?:19|20)\d\d-\d\d-\d\d$/.test(s))return ''
-  const date=new Date(s+'T00:00:00Z')
-  return Number.isFinite(date.getTime())&&date.toISOString().slice(0,10)===s?s:''
- }
+ if(k==='serviceStart'||k==='serviceEnd')return civil(s)
  if(k==='tariff'){
   const key=clean(s)
   if(/^(small( business)?|tou 6)$/.test(key))return 'small'
@@ -78,14 +64,21 @@ function value(k,raw){
  if(['payments','credits'].includes(k))s=s.replace(/^-/,'')
  return s.replace(/[, \u00a0]/g,'')
 }
-function rowBuilder(){
+function rowBuilder(spreadsheet=false){
+ const issued=new Set()
  const row={},issues=new Set(),conflict=new Set()
  function set(k,s){
-  if(!s||conflict.has(k))return
-  const v=value(k,s)
+  if(!s)return
+  if(k==='issued'){issued.add(month(s,spreadsheet));return}
+  if(k==='period'){
+   const pair=interval(s)
+   if(pair){set('serviceStart',pair[0]);set('serviceEnd',pair[1]);return}
+  }
+  if(conflict.has(k))return
+  const v=k==='period'?month(s,spreadsheet):value(k,s)
   if(v===''){
    issues.add(k)
-   if(['estimatedDemand','specialTerms','serviceStart','serviceEnd'].includes(k)){
+   if(['period','estimatedDemand','specialTerms','serviceStart','serviceEnd'].includes(k)){
     conflict.add(k)
     delete row[k]
    }
@@ -97,16 +90,32 @@ function rowBuilder(){
   row[k]=v
  }
  return {set,result:()=>{
-  if(!row.period&&!issues.has('period')&&row.serviceStart&&row.serviceEnd&&
-     row.serviceStart.slice(0,7)===row.serviceEnd.slice(0,7))row.period=row.serviceStart.slice(0,7)
-  return {row,issues:[...issues].filter(k=>!row[k]||conflict.has(k))}
+  const start=row.serviceStart,end=row.serviceEnd
+  const service=!!(start||end||issues.has('serviceStart')||issues.has('serviceEnd'))
+  let issueDateOnly=false
+  if(service){
+   if(!start||!end||start>end||start.slice(0,7)!==end.slice(0,7)){
+    issues.add('serviceStart');issues.add('serviceEnd')
+    if(!row.period)issues.add('period')
+   }else set('period',start.slice(0,7))
+  }else if(!row.period&&!issues.has('period')&&issued.size){
+   // An issue date is a suggestion only, even when it parses perfectly.
+   if(issued.size===1&&[...issued][0])row.period=[...issued][0]
+   issues.add('period')
+   issueDateOnly=true
+  }
+  const unresolved=[...issues].filter(k=>k==='period'||k.startsWith('service')||!row[k]||conflict.has(k))
+  return {row,issues:unresolved,...(issueDateOnly?{issueDateOnly}:{})}
  }}
 }
 export function fieldLabel(line){
  const key=clean(line)
  return names.find(([label])=>key===label||key.startsWith(label+' '))?.[1]
 }
-export const serviceInterval=raw=>raw.match(/^(?:billing|service) period\s*[:=]?\s*(\d{4}-\d\d-\d\d)\s*(?:to|–|—| - )\s*(\d{4}-\d\d-\d\d)$/i)
+export function serviceInterval(raw){
+ const match=raw.match(/^(?:(?:billing|service) period|period)\s*[:=]?\s*(.+)$/i)
+ return match&&interval(match[1])
+}
 export function extract(text){
  if(text.length>500000)throw Error('Too much text in this document. Split it by bill.')
  if(foreign.test(text))throw Error('Check currency. This workspace only compares BWP documents.')
@@ -123,18 +132,6 @@ export function extract(text){
  for(let i=0;i<lines.length;i++){
   const raw=lines[i]
   if(raw.length>500)continue
-  const interval=serviceInterval(raw)
-  if(interval){
-   set('serviceStart',interval[1])
-   set('serviceEnd',interval[2])
-   continue
-  }
-  // Do not silently assume a full month if a printed range is ambiguous.
-  if(/^(service|billing) period\b/i.test(raw)&&/\d[./-]\d.*(?:\bto\b|[-–—]).*\d[./-]\d/i.test(raw)){
-   set('serviceStart','unknown')
-   set('serviceEnd','unknown')
-   continue
-  }
   const key=clean(raw)
   for(const [label,k] of names){
    if(k==='kind'||k==='currency'||(!key.startsWith(label+' ')&&key!==label))continue
@@ -206,7 +203,7 @@ export function sheet(rows){
  const out=[]
  rows.slice(pos+1).forEach((cells,j)=>{
   if(!cells.some(v=>String(v??'').trim()))return
-  const b=rowBuilder()
+  const b=rowBuilder(true)
   keys.forEach((k,i)=>{
    if(k==='currency'){
     if(cells[i]&&!/^(BWP|Pula|P)$/i.test(cells[i]))throw Error('Currency must be BWP.')

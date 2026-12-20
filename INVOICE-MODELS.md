@@ -2,6 +2,12 @@
 
 20 December 2026 · Enterprise electricity invoices · Revisit when independently checked examples and reuse permissions exist
 
+## First measured change · Billing month
+
+A statement issued in January can cover electricity supplied in December. The previous reader treated the issue date as a billing period and could assign the wrong month despite a printed service range. This failure occurred in plain text with perfect transcription. A larger OCR model would still have sent the same text to the faulty date logic.
+
+PRISM now distinguishes the two dates, validates calendar days and keeps the source location of the service period. An issue date alone requires confirmation and cannot suggest a tariff from previous bills. Ambiguous dates such as 01/02/2026 require review. The reader accepts named dates or ISO dates and retains recognised service endpoints even when a range crosses months. No new tariff becomes available. See [validation](VALIDATION.md) for the paired regression and its limits.
+
 ## Decision
 
 Keep the browser reader as the default. Keep money, tariff selection, units, history, access control and approval in deterministic code. Keep the judge separate from the proposer. Defer training, distillation and automated search. The most valuable experiment is to measure which fields take a clerk the longest to resolve, then compare one targeted change against the existing reader.
@@ -26,6 +32,12 @@ This applies the Master Charter v1.1 sections 2, 3 and 4 and the execution plan 
 3. **Release.** Freeze the parent, candidate, threshold, compute and evaluation budgets before independent review. An independent custodian controls unseen, real bills with verified answers. No generated or teacher-labelled records count. Do not tune against that set, including its pass/fail history. Retire a compromised set. Human release approval and a tested fallback are required.
 
 The offline helper in [tests/invoice-manifest.mjs](tests/invoice-manifest.mjs) accepts only opaque document metadata and a separate rights map. It rejects source duplicates, cross-partition invoice, meter and organisation overlap, unchecked labels, missing permissions and attempts to attach sealed records. It reports how many development documents have unseen layouts. It cannot authenticate permissions, establish label quality or detect unlinked near-duplicates. No workspace export or training connection exists. The example grants in the unit tests are fictional. Never commit a real manifest, labels, permissions, account identifiers or bills.
+
+### Eligibility for a dated invoice comparison
+
+Call `inspectInvoices(rows, permissions, cutoff)` offline. Use an inclusive ISO date for the training cutoff. Each permission entry now requires an opaque `statementFamily` shared by copies and derivatives, confirmed `serviceStart` and `serviceEnd`, and `availableOn` for the last date the source, derivative and verified label became available. Keep dates in YYYY-MM-DD form. Never infer these dates from the candidate being evaluated.
+
+Training records must be available by the cutoff. Development service must start strictly later. Reject overlaps, straddling periods, late corrections presented as early labels and incomplete records. Record excluded items and reasons separately before splitting. This deliberately measures future invoices from other organisations. It cannot establish accuracy for repeat customers. A custodian must check family links and rights separately. No actual customer records are included.
 
 ## Decision rule for a future reader
 

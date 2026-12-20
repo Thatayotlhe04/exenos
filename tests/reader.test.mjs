@@ -90,3 +90,65 @@ await prepare(dated,[],'private')
 delete dated.row.serviceStart
 delete dated.row.serviceEnd
 assert.deepEqual(blockers(dated),['serviceStart','serviceEnd'])
+
+const {measureMonths,fixtureDigest,verifyMonths}=await import('./billing-month.mjs')
+assert.equal(fixtureDigest,'520aae6205130eb20c8309a1e10463fe9c28efe3bd86f7bd323c4be08890437a')
+const evidence=await measureMonths(extract,{prepare,blockers,concerns})
+const anchor='74dedea8fe8b7a462eeb00370632d53376857b3976d4921c6dfa62c0b70fe42f'
+assert(verifyMonths(evidence,anchor))
+for(const change of [
+ x=>x.trace.pop(),x=>x.trace.reverse(),x=>x.trace[1]=x.trace[0],
+ x=>x.trace[2].flagged=true,x=>x.trace[9].dates=x.trace[0].dates,
+ x=>x.trace[6].correct=false,x=>x.summary.ready++,x=>x.checkpoint=fixtureDigest
+]){
+ const broken=structuredClone(evidence)
+ change(broken)
+ assert.equal(verifyMonths(broken,anchor),false)
+}
+assert(!verifyMonths(evidence,fixtureDigest))
+const result=evidence.summary
+assert.deepEqual(result,{documents:24,exact:24,ready:12,unsafe:0,missedReview:0,failed:[]})
+console.log('Invoice calendar',JSON.stringify(result))
+const {sheet}=await import('../public/extract.mjs')
+const {month,civil}=await import('../public/calendar.mjs')
+for(const raw of ['00/03/2026','01/03/2026','2026-02-29','31 Nov 2026','31/02/2026','31.10/2026','Feb 30, 2027','2026-13-01','32 Jan 2026','Decemberish 2026','46000']){
+ assert.equal(month(raw),'',raw)
+}
+assert.equal(civil('Feb 29, 2028'),'2028-02-29')
+assert.equal(civil('31/07/2026'),'2026-07-31')
+assert.equal(civil('1 Sept 2026'),'2026-09-01')
+assert.equal(month('46000',true),'2025-12')
+const [billDates,fault]=sheet([
+ ['Invoice date','Service period','BPC class','Charges','Tax'],
+ ['2027-01-04','1 Dec 2026 to 31 Dec 2026','LPU','500000','70000'],
+ ['2027-01-04','1 Dec 2026 to 31 Feb 2027','LPU','500000','70000']
+])
+assert.equal(billDates.row.period,'2026-12')
+assert.equal(billDates.row.serviceStart,'2026-12-01')
+assert.equal(billDates.row.serviceEnd,'2026-12-31')
+assert(!('issued' in billDates.row))
+assert.equal(fault.row.period,undefined)
+assert(blockers(fault).includes('serviceEnd'))
+const issuedLine={text:'Invoice date 2027-01-16',page:1}
+const serviceLine={text:'Billing period 1 December 2026 to 31 December 2026',page:2}
+const one=fromLines([issuedLine,serviceLine])
+assert.deepEqual(one.spans.period,[serviceLine])
+assert.deepEqual(one.spans.serviceEnd,[serviceLine])
+const suggestion=fromLines([issuedLine])
+suggestion.row.site='Mine'
+await prepare(suggestion,[{inputs:{site:'Mine',period:'2026-12',tariff:'mining'}}],'test')
+assert.equal(suggestion.row.tariff,undefined)
+assert.deepEqual(suggestion.spans.period,[issuedLine])
+assert(concerns(suggestion,[],[]).some(t=>t.includes('issue date')))
+const joined=groupPages([issuedLine,serviceLine].map(line=>({
+ ...fromLines([line]),lines:[line,{text:'Page '+line.page+' of 2'}],page:line.page
+})))
+assert.equal(joined.length,1)
+assert.equal(joined[0].boundary,undefined)
+const invalid=fromLines([{text:'Billing period 2026-02-30',page:2}])
+reconcileTerms(one,invalid)
+assert(!one.row.period&&one.issues.includes('period'))
+assert.equal(one.spans.period.length,2)
+assert(!extract('Billing month December 2026\nBilling month 2026-02-31\nInvoice date 2027-01-01').row.period)
+assert(!extract('Billing period 31/02/2026\nService period 1 Dec 2026 to 31 Dec 2026').row.period)
+console.log('Issue-date isolation, service evidence, invalid dates and calendar boundaries passed')
