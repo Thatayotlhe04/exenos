@@ -1,11 +1,12 @@
 # Release notes
 
-## 9.1.0 · Evaluation candidate · 20 December 2026
+## 9.1.0 · Evaluation and tariff register candidate · 20 December 2026
 
 - Freeze reader assets, dependencies and expected answers. Compare each draft and report to its source identity, expected fields, financial result and review status.
 - Reject lost records, incorrect routing, mixed invoices and changes to discrepancy amounts. Report coverage separately for digital documents and scans.
 - Run the full portfolio during production builds. Keep storage writes separate and block inconclusive dependency audits.
-- No change to customer code, billing, stored data, supported tariffs or automatic approvals. See VALIDATION.md for limits and outstanding checks.
+- Use one date and class selection for both the BPC charge and supporting history. Show the reference version, review cutoff and service-period assumption in reports. Keep unsupported months and special contracts out of reference totals.
+- Support optional service dates and flags for special terms and estimated demand in structured BPC inputs. Unsupported comparisons can change prior findings and reopen affected reviews. No change to prices, subscription terms, database schema or automatic approval policy. See VALIDATION.md before promotion.
 
 ## 9.0.0 · 17 December 2026
 

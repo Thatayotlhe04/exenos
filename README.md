@@ -1,6 +1,6 @@
 # EXENOS · Enterprise expenditure intelligence
 
-The 9.1.0 evaluation update keeps the v9 electricity workspace and customer workflow unchanged. Use fictional figures or authorised, redacted records. The seven fictional hotel statements are available from **Log in → Open hotel workspace**. Each browser session has an isolated store with an eight-hour expiry. Document import requires a separate private workspace. Choose Create private test workspace on the login page, then set a password in the new workspace to retain it beyond logout or eight hours. The ID is randomly generated. Sharing a URL does not share a session. Anyone who controls the same unlocked browser profile can use its active session.
+The 9.1.0 candidate adds a dated BPC reference register and the EVAL regression checks to the v9 electricity workspace. Use fictional figures or authorised, redacted records. The seven fictional hotel statements are available from **Log in → Open hotel workspace**. Each browser session has an isolated store with an eight-hour expiry. Document import requires a separate private workspace. Choose Create private test workspace on the login page, then set a password in the new workspace to retain it beyond logout or eight hours. The ID is randomly generated. Sharing a URL does not share a session. Anyone who controls the same unlocked browser profile can use its active session.
 
 ## Running the checks
 
@@ -36,6 +36,10 @@ Balance equals opening plus current pre-tax charges and tax, less credits and pa
 - Opening the workspace recomputes the ledger. A review binds to the inputs, relevant prior records and findings. The most recent 20 actions are retained per invoice. This is a single-login review aid, not an immutable audit log.
 
 ### BPC reference comparison
+
+The [dated register](lib/bpc-register.mjs) contains the four supported classes in each of two editions. The [resolver](lib/tariffs.mjs) selects a single rule for both the charge calculation and the history shown in the report. Run `node tests/tariffs.test.mjs` for the offline checks. See [validation and release limits](VALIDATION.md) before adding or changing a rule.
+
+Structured BPC rows may include inclusive `serviceStart` and `serviceEnd` dates in YYYY-MM-DD format, and boolean `specialTerms` and `estimatedDemand` flags. A partial month, another billing month or special terms suppress the tariff comparison. Estimated peaks cannot establish demand. Incomplete or invalid dates reject the row. The browser still supplies a month by default. Its absence of actual service dates is labelled as an assumption. No automatic contract, date or estimate detection is implied.
 
 Select the contract class explicitly (small, medium, large or mining). Treat TOU 8 as ambiguous. PRISM can suggest the same prior class on a stable meter when there is no conflict. Meter identifiers in recognised meter fields become workspace-specific hashed aliases locally. They are pseudonymous. Check labels, including invoice references, for sensitive data.
 
