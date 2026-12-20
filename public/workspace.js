@@ -141,7 +141,7 @@ function report(x){
  $('details').insertAdjacentHTML('afterbegin','<p>'+show+'</p>')
  $('details').insertAdjacentHTML('beforeend',
   (v.uncertainty!=null?row('Range at ±'+esc(v.uncertainty)+' kWh',money(x.low)+' – '+money(x.high)):'')+
-  (x.demandExpected!=null?'<h3>Demand charge</h3>'+row('Measured peak / floor',esc(v.peak)+' / '+esc(v.floor)+' '+esc(v.unit||'kVA'))+
+  (x.demandExpected!=null?'<h3>Demand arithmetic</h3>'+row(v.estimatedDemand?'Estimated peak / floor':'Supplied peak / floor',esc(v.peak)+' / '+esc(v.floor)+' '+esc(v.unit||'kVA'))+
    row('Rate per '+esc(v.unit||'kVA'),'P'+esc(v.demandRate))+row('Calculated demand',money(x.demandExpected))+amount('Printed demand','demand'):'')+
   (v.confirmed!=null||v.altRate!=null?'<h3>Other evidence and assumptions</h3>'+amount('Ledger payments','confirmed')+
    (v.altRate!=null?row('Energy at P'+esc(v.altRate)+'/kWh',money(x.alternative)):''):'')+
@@ -150,7 +150,8 @@ function report(x){
    (x.bpc.ruleId?row('Reference',esc(x.bpc.ruleId))+row('Reviewed through',esc(x.bpc.reviewThrough))+
     row('Service period',x.bpc.serviceBasis==='supplied-calendar-month'?'Full month supplied':'Full month assumed'):'')+
    '<a href="'+esc(x.bpc.source)+'" target="_blank" rel="noopener">View schedule · '+esc(x.bpc.edition)+' ↗</a>':
-   '<p>No tariff comparison. See the reason in the findings below.</p>'):'')+
+   '<p>No tariff comparison. See the reason in the findings below.</p>'+
+   (x.bpcEvidence?'<a href="'+esc(x.bpcEvidence.source)+'" target="_blank" rel="noopener">Earlier reference · '+esc(x.bpcEvidence.ruleId)+' ↗</a>':'')):'')+
   '<h3>AXIOM findings</h3>'+x.findings.map(f=>'<section class="finding"><small class="'+(f.type==='Verified'?'pass':'flag')+'">'+esc(f.type)+'</small><b>'+esc(f.rule)+'</b><p>'+esc(f.note)+(f.amount!=null?' · '+money(f.amount):'')+'</p></section>').join('')+
   '<h3>PRISM source</h3><p>'+(x.evidence?esc(x.evidence.origin)+(x.evidence.page?' · Page '+x.evidence.page:'')+(x.evidence.sheet?' · Sheet '+x.evidence.sheet:'')+(x.evidence.line?' · Row '+x.evidence.line:'')+'<small class="fingerprint">SHA-256 · '+esc(x.evidence.hash)+'</small>':'Earlier import · No fingerprint')+'</p>'+
   (x.sources.length?'<p>Prior bills in scope · '+x.sources.map(o=>esc(o.reference)+' ('+esc(o.period)+(o.peak?' · '+esc(o.peak)+' '+esc(o.unit):'')+')').join(', ')+'</p>':'')+
@@ -202,7 +203,7 @@ function report(x){
  $('query').hidden=v.kind==='quote'
  $('query').onclick=()=>{
   const notes=x.findings.filter(a=>a.type!=='Opportunity').map(a=>a.rule+' · '+a.type+' — '+a.note+(a.amount!=null?' '+money(a.amount):''))
-  const text=['DRAFT · Check against original documents before sending','To the billing team','Please explain the following invoice calculation and provide supporting readings, applicable rates and adjustments.',v.reference,v.site,v.period,'Statement balance '+(v.closing==null?'unknown':money(v.closing)),'Reconstructed balance '+(x.expected==null?'unknown':money(x.expected)),...notes,x.bpc?.source,...x.sources.map(o=>[o.reference,o.period,o.peak,o.unit].join(' ')),'Please confirm the billing period, demand history and tax treatment. This is a request for clarification.'].filter(Boolean).join('\\n')
+  const text=['DRAFT · Check against original documents before sending','To the billing team','Please explain the following invoice calculation and provide supporting readings, applicable rates and adjustments.',v.reference,v.site,v.period,'Statement balance '+(v.closing==null?'unknown':money(v.closing)),'Reconstructed balance '+(x.expected==null?'unknown':money(x.expected)),...notes,x.bpc?.source??x.bpcEvidence?.source,...x.sources.map(o=>[o.reference,o.period,o.peak,o.unit].join(' ')),'Please confirm the billing period, demand history and tax treatment. This is a request for clarification.'].filter(Boolean).join('\\n')
   const a=document.createElement('a')
   a.href=URL.createObjectURL(new Blob([text],{type:'text/plain'}));a.download='EXENOS-query.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
  }
@@ -409,7 +410,12 @@ if(target){
    '<button id="checkNext" hidden type="button">I checked the source · Next exception →</button><section id="evidenceView" aria-live="polite"></section>'+
    '<fieldset>'+group(['reference','period','site','charges','tax','closing',...(quote?[]:['opening','payments','credits'])])+'</fieldset>'+
    (quote?'':'<fieldset><label>BPC comparison<select id="tariff"><option value="">Other / flat check</option>'+['small','medium','large','mining'].map((t,i)=>'<option value="'+t+'" '+(v.tariff===t?'selected':'')+'>'+['Small business · TOU 6','Medium business · TOU 7','Large business · TOU 8','Mining · TOU 8'][i]+'</option>').join('')+'</select></label>'+(v.tariff?'<label>Measured peak unit<select id="unit"><option value="">Confirm unit</option>'+['kVA','kW'].map(u=>'<option '+(v.unit===u?'selected':'')+'>'+u+'</option>').join('')+'</select></label>':'')+'</fieldset>'+
-   (v.tariff?'<p>Full month, VAT-inclusive reference. Enter the signed adjustments already included in current charges. Confirm zero only if none. We calculate energy and the demand floor from meter history.</p>':'')+
+   (v.tariff?'<p>Enter the signed adjustments including VAT. Use zero only when the bill confirms none.</p>'+
+    '<details '+(v.serviceStart||v.serviceEnd||d.issues.some(k=>k.startsWith('service'))?'open':'')+'><summary>Service dates and exceptions</summary>'+
+    '<p>Include both dates as printed. Leaving both blank assumes a calendar month for historical comparisons. Partial months and special terms require review.</p>'+
+    '<fieldset>'+['serviceStart','serviceEnd'].map(k=>'<label>'+labels[k]+'<input type="date" data-field="'+k+'" value="'+esc(v[k]??'')+'"></label>').join('')+'</fieldset>'+
+    '<label class="include"><input type="checkbox" id="specialTerms" '+(v.specialTerms?'checked':'')+'>Special contract terms apply</label>'+
+    '<label class="include"><input type="checkbox" id="estimatedDemand" '+(v.estimatedDemand?'checked':'')+'>Demand reading is estimated</label></details>':'')+
    (drafts.length>1&&v.tariff?'<button id="applyClass" type="button">Apply class to unclassified bills</button>':''))+
    '<details '+(v.tariff||['kwh','rate','energy','peak','floor','demandRate','demand','altRate','confirmed','uncertainty'].some(k=>v[k])?'open':'')+'><summary>Energy, demand and reconciliation</summary><p>Enter components only for comparison. They never increase the bill total. Taxable base and VAT rate are optional evidence.</p><fieldset>'+group(v.tariff?['kwh','peak','adjustment','taxable','vatRate','confirmed','energy','rate','demand','floor','demandRate']:['kwh','rate','energy','uncertainty','peak','floor','demandRate','demand','altRate','taxable','vatRate',...(quote?[]:['confirmed'])])+'</fieldset></details>'
   if(d.original)for(const el of fields.querySelectorAll('[data-field],#tariff,#unit')){
@@ -428,13 +434,21 @@ if(target){
   $('kind').onchange=e=>{d.checked=false;v.kind=e.target.value;if(v.kind==='quote'){delete v.tariff;delete v.adjustment;delete v.confirmed}render(index)}
   if($('tariff'))$('tariff').onchange=e=>{v.tariff=e.target.value;d.checked=d.suggested=false;render(index)}
   if($('unit'))$('unit').onchange=e=>{v.unit=e.target.value;d.checked=false;updateButton()}
+  for(const k of ['specialTerms','estimatedDemand'])if($(k))$(k).onchange=e=>{
+   v[k]=e.target.checked;d.checked=false;updateButton()
+  }
   if($('applyClass'))$('applyClass').onclick=()=>{
    if(!confirm('Apply this tariff class to all unclassified invoices in the batch? Check for mixed accounts first.'))return
    for(const t of drafts)if(!t.row.tariff&&t.row.kind!=='quote'&&!t.issues.includes('tariff')){t.row.tariff=v.tariff;t.checked=false}
    render(index)
   }
   if($('include'))$('include').onchange=e=>{d.skip=!e.target.checked;render(index)}
-  fields.querySelectorAll('[data-field]').forEach(el=>el.oninput=()=>{v[el.dataset.field]=el.value.trim();d.checked=false;updateButton()})
+  fields.querySelectorAll('[data-field]').forEach(el=>el.oninput=()=>{
+   const k=el.dataset.field
+   if(el.type==='date'&&!el.value)delete v[k]
+   else v[k]=el.value.trim()
+   d.checked=false;updateButton()
+  })
   updateButton()
  }
  async function read(files){
@@ -492,6 +506,7 @@ if(target){
   if(reading||!drafts.length)throw Error('Wait for the batch to finish.')
   const items=drafts.filter(d=>!d.skip).map(({row,source})=>{
    const clean={...row}
+   if(!clean.tariff)for(const k of ['serviceStart','serviceEnd','specialTerms','estimatedDemand'])delete clean[k]
    if(clean.kind==='quote')for(const k of ['payments','opening','credits','confirmed'])delete clean[k]
    return {row:clean,source}
   })
