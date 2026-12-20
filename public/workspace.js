@@ -145,7 +145,12 @@ function report(x){
    row('Rate per '+esc(v.unit||'kVA'),'P'+esc(v.demandRate))+row('Calculated demand',money(x.demandExpected))+amount('Printed demand','demand'):'')+
   (v.confirmed!=null||v.altRate!=null?'<h3>Other evidence and assumptions</h3>'+amount('Ledger payments','confirmed')+
    (v.altRate!=null?row('Energy at P'+esc(v.altRate)+'/kWh',money(x.alternative)):''):'')+
-  (v.tariff?'<h3>BPC · '+esc(v.tariff)+'</h3><p>Indicative full-month comparison. Confirm class, tax basis, levy, contract terms and adjustments before raising a query.</p>'+(x.bpc?'<a href="'+esc(x.bpc.source)+'" target="_blank" rel="noopener">View schedule · '+esc(x.bpc.edition)+' ↗</a>':''):'')+
+  (v.tariff?'<h3>BPC · '+esc(v.tariff)+'</h3>'+(x.bpc?
+   '<p>Indicative comparison. Confirm class, tax basis, levy, contract terms and adjustments before raising a query.</p>'+
+   (x.bpc.ruleId?row('Reference',esc(x.bpc.ruleId))+row('Reviewed through',esc(x.bpc.reviewThrough))+
+    row('Service period',x.bpc.serviceBasis==='supplied-calendar-month'?'Full month supplied':'Full month assumed'):'')+
+   '<a href="'+esc(x.bpc.source)+'" target="_blank" rel="noopener">View schedule · '+esc(x.bpc.edition)+' ↗</a>':
+   '<p>No tariff comparison. See the reason in the findings below.</p>'):'')+
   '<h3>AXIOM findings</h3>'+x.findings.map(f=>'<section class="finding"><small class="'+(f.type==='Verified'?'pass':'flag')+'">'+esc(f.type)+'</small><b>'+esc(f.rule)+'</b><p>'+esc(f.note)+(f.amount!=null?' · '+money(f.amount):'')+'</p></section>').join('')+
   '<h3>PRISM source</h3><p>'+(x.evidence?esc(x.evidence.origin)+(x.evidence.page?' · Page '+x.evidence.page:'')+(x.evidence.sheet?' · Sheet '+x.evidence.sheet:'')+(x.evidence.line?' · Row '+x.evidence.line:'')+'<small class="fingerprint">SHA-256 · '+esc(x.evidence.hash)+'</small>':'Earlier import · No fingerprint')+'</p>'+
   (x.sources.length?'<p>Prior bills in scope · '+x.sources.map(o=>esc(o.reference)+' ('+esc(o.period)+(o.peak?' · '+esc(o.peak)+' '+esc(o.unit):'')+')').join(', ')+'</p>':'')+
