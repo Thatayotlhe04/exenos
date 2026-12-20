@@ -163,6 +163,18 @@ function scanLines(words,page,pass,angle){
 const mainKeys=['reference','meter','period','charges','tax','closing','kwh','energy','peak','payments','opening']
 const score=d=>mainKeys.filter(k=>d.row[k]!=null).length*10-Math.min(9,d.issues.length)
 const numericKeys=new Set('opening charges tax credits payments closing kwh energy peak demand rate taxable'.split(' '))
+// A clearer total must not erase a restriction found by another pass.
+// Preserve both locations for review. Never choose between conflicting terms.
+const terms=['estimatedDemand','specialTerms','serviceStart','serviceEnd']
+export function reconcileTerms(best,other){
+ for(const k of terms){
+  if(other.row[k]===undefined&&!other.issues.includes(k))continue
+  if(other.row[k]!==undefined&&best.row[k]===other.row[k])continue
+  delete best.row[k]
+  if(!best.issues.includes(k))best.issues.push(k)
+  best.spans[k]=[...new Set([...(best.spans[k]??[]),...(other.spans[k]??[])])]
+ }
+}
 export function createReader(signal,factory=startWorker){
  let current=null,closed=false,notify=()=>{}
  // Serial, batch-scoped worker. Reset on a failed job and terminate late starts.
@@ -209,7 +221,9 @@ export function createReader(signal,factory=startWorker){
     const second=scanLines(await read(normalise(rotated)),page,'Local contrast',angle)
     if(score(second)>score(first)||angle&&score(second)===score(first)){best=second;aligned=rotated}
     const other=best===first?second:first
+    reconcileTerms(best,other)
     for(const [k,v] of Object.entries(other.row)){
+     if(terms.includes(k))continue
      if(best.row[k]!==undefined&&v!==best.row[k]){
       best.spans[k]=[...(first.spans[k]||[]),...(second.spans[k]||[])]
       delete best.row[k];best.issues.push(k)
@@ -288,6 +302,7 @@ export async function pdf(bytes,notify,signal,reader,injected){
      // Keep reliable pagination on text-only continuation pages.
      if(!scan.lines.length&&lines.length)pages.push({...draft,lines,page:n,layoutWarning:true})
      else{
+      reconcileTerms(scan,draft)
       for(const k of ['reference','period','meter']){
        if(draft.row[k]&&draft.row[k]!==scan.row[k]){
         scan.issues.push(k);scan.layoutWarning=true
@@ -307,7 +322,7 @@ export async function pdf(bytes,notify,signal,reader,injected){
    const d=fromLines(g.flatMap(p=>p.lines))
    for(const p of g)if(p.ocr){
     for(const k of p.issues){
-     if(p.row[k]===undefined&&p.spans[k]?.length>1)delete d.row[k]
+     if(p.row[k]===undefined&&(terms.includes(k)||p.spans[k]?.length>1))delete d.row[k]
      d.issues.push(k)
      if(p.spans[k])d.spans[k]=p.spans[k]
     }

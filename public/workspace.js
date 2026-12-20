@@ -411,14 +411,15 @@ if(target){
    '<fieldset>'+group(['reference','period','site','charges','tax','closing',...(quote?[]:['opening','payments','credits'])])+'</fieldset>'+
    (quote?'':'<fieldset><label>BPC comparison<select id="tariff"><option value="">Other / flat check</option>'+['small','medium','large','mining'].map((t,i)=>'<option value="'+t+'" '+(v.tariff===t?'selected':'')+'>'+['Small business · TOU 6','Medium business · TOU 7','Large business · TOU 8','Mining · TOU 8'][i]+'</option>').join('')+'</select></label>'+(v.tariff?'<label>Measured peak unit<select id="unit"><option value="">Confirm unit</option>'+['kVA','kW'].map(u=>'<option '+(v.unit===u?'selected':'')+'>'+u+'</option>').join('')+'</select></label>':'')+'</fieldset>'+
    (v.tariff?'<p>Enter the signed adjustments including VAT. Use zero only when the bill confirms none.</p>'+
-    '<details '+(v.serviceStart||v.serviceEnd||d.issues.some(k=>k.startsWith('service'))?'open':'')+'><summary>Service dates and exceptions</summary>'+
+    '<details '+(v.serviceStart||v.serviceEnd||d.detectedTerms?.length||v.estimatedDemand||v.specialTerms||d.issues.some(k=>['estimatedDemand','specialTerms','serviceStart','serviceEnd'].includes(k))?'open':'')+'><summary>Service dates and exceptions</summary>'+
     '<p>Include both dates as printed. Leaving both blank assumes a calendar month for historical comparisons. Partial months and special terms require review.</p>'+
     '<fieldset>'+['serviceStart','serviceEnd'].map(k=>'<label>'+labels[k]+'<input type="date" data-field="'+k+'" value="'+esc(v[k]??'')+'"></label>').join('')+'</fieldset>'+
-    '<label class="include"><input type="checkbox" id="specialTerms" '+(v.specialTerms?'checked':'')+'>Special contract terms apply</label>'+
-    '<label class="include"><input type="checkbox" id="estimatedDemand" '+(v.estimatedDemand?'checked':'')+'>Demand reading is estimated</label></details>':'')+
+    '<fieldset>'+['specialTerms','estimatedDemand'].map(k=>'<label>'+labels[k]+'<select id="'+k+'">'+
+     '<option value="">Unspecified</option><option value="yes" '+(v[k]===true?'selected':'')+'>Yes</option>'+
+     '<option value="no" '+(v[k]===false?'selected':'')+'>No</option></select></label>').join('')+'</fieldset></details>':'')+
    (drafts.length>1&&v.tariff?'<button id="applyClass" type="button">Apply class to unclassified bills</button>':''))+
    '<details '+(v.tariff||['kwh','rate','energy','peak','floor','demandRate','demand','altRate','confirmed','uncertainty'].some(k=>v[k])?'open':'')+'><summary>Energy, demand and reconciliation</summary><p>Enter components only for comparison. They never increase the bill total. Taxable base and VAT rate are optional evidence.</p><fieldset>'+group(v.tariff?['kwh','peak','adjustment','taxable','vatRate','confirmed','energy','rate','demand','floor','demandRate']:['kwh','rate','energy','uncertainty','peak','floor','demandRate','demand','altRate','taxable','vatRate',...(quote?[]:['confirmed'])])+'</fieldset></details>'
-  if(d.original)for(const el of fields.querySelectorAll('[data-field],#tariff,#unit')){
+  if(d.original)for(const el of fields.querySelectorAll('[data-field],#tariff,#unit,#specialTerms,#estimatedDemand')){
    const key=el.dataset.field||el.id
    if(!d.spans?.[key]?.length)continue
    const b=document.createElement('button')
@@ -435,7 +436,9 @@ if(target){
   if($('tariff'))$('tariff').onchange=e=>{v.tariff=e.target.value;d.checked=d.suggested=false;render(index)}
   if($('unit'))$('unit').onchange=e=>{v.unit=e.target.value;d.checked=false;updateButton()}
   for(const k of ['specialTerms','estimatedDemand'])if($(k))$(k).onchange=e=>{
-   v[k]=e.target.checked;d.checked=false;updateButton()
+   if(e.target.value==='')delete v[k]
+   else v[k]=e.target.value==='yes'
+   d.checked=false;updateButton()
   }
   if($('applyClass'))$('applyClass').onclick=()=>{
    if(!confirm('Apply this tariff class to all unclassified invoices in the batch? Check for mixed accounts first.'))return
