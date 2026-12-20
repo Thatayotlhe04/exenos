@@ -1,6 +1,20 @@
 import {mkdirSync,copyFileSync,readdirSync,readFileSync,writeFileSync,existsSync} from 'node:fs'
 import {gunzipSync} from 'node:zlib'
-import {execFileSync} from 'node:child_process'
+import {execFileSync,spawnSync} from 'node:child_process'
+import {createHash} from 'node:crypto'
+import {assessAudit} from './audit.mjs'
+import {strict as assert} from 'node:assert'
+const baseline=JSON.parse(readFileSync('tests/baseline.json','utf8'))
+const hash=file=>createHash('sha256').update(readFileSync(file)).digest('hex')
+for(const [file,digest] of Object.entries(baseline.lockedFiles))assert.equal(hash(file),digest,file)
+const prod=process.env.VERCEL_ENV==='production'
+if(prod&&!process.env.LEDGER_STORE)throw Error('Missing runtime storage configuration')
+const full=prod||process.argv.includes('--portfolio')
+const env={PATH:process.env.PATH,LANG:'C.UTF-8',TZ:'UTC'}
+const options={env,stdio:'inherit',timeout:240000}
+const run=(file,...args)=>execFileSync(process.execPath,
+ ['--permission','--allow-fs-read='+process.cwd(),...(file==='tests/parsejudge.mjs'?['--allow-worker','--allow-addons']:[]),file,...args],options)
+console.log('EVAL runtime',process.version,process.arch,process.platform,full?'full':'quick')
 const dest='public/readers/'
 mkdirSync(dest,{recursive:true})
 const copy=(from,to)=>copyFileSync('node_modules/'+from,dest+to)
@@ -17,22 +31,15 @@ for(const name of ['tesseract.js','tesseract.js-core','pdfjs-dist','@tesseract.j
   break
  }
 }
-console.log('Local assets',readdirSync(dest))
-for(const file of readdirSync('public').filter(f=>/\.m?js$/.test(f)))execFileSync(process.execPath,['--check','public/'+file])
-await import('./parsejudge.mjs')
-await import('./startup.test.mjs')
-await import('./reader.test.mjs')
-await import('./portfolio.test.mjs')
-await import('./billing.test.mjs')
-await import('./public-bill.test.mjs')
-if(process.env.VERCEL_ENV==='production')await import('./storage.mjs')
-else {await import('./engine.test.mjs');await import('./api.test.mjs')}
-try{
- const status=JSON.parse(execFileSync('npm',['audit','--omit=dev','--json'],{timeout:20000,stdio:['ignore','pipe','ignore']}))
- console.log('Dependency audit',status.metadata.vulnerabilities)
-}catch(e){
- let summary
- try{summary=JSON.parse(e.stdout)}catch{}
- if(summary?.metadata){console.log('Dependency findings',summary.metadata.vulnerabilities,Object.keys(summary.vulnerabilities));if(summary.metadata.vulnerabilities.high||summary.metadata.vulnerabilities.critical)throw Error('Review dependencies')}
- else console.log('Dependency audit unavailable')
-}
+const readerFiles=readdirSync(dest).filter(f=>!f.includes('LICENSE')).sort()
+assert.deepEqual(readerFiles,Object.keys(baseline.readerAssets).sort())
+for(const f of readerFiles)assert.equal(hash(dest+f),baseline.readerAssets[f],f)
+console.log('EVAL pins verified',readerFiles.length,'assets, answers and lock')
+for(const file of readdirSync('public').filter(f=>/\.m?js$/.test(f)))
+ execFileSync(process.execPath,['--check','public/'+file],options)
+for(const test of ['eval','reader','public-bill','engine','startup','api','portfolio','billing'])
+ run('tests/'+test+'.test.mjs')
+run('tests/parsejudge.mjs',...(full?['--portfolio']:[]))
+// Separate networked step. Never give registry commands workspace credentials.
+const audit=spawnSync('npm',['audit','--json'],{env,timeout:30000,encoding:'utf8',maxBuffer:3000000})
+console.log('Dependency audit',assessAudit(audit.status,audit.stdout))

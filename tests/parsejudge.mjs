@@ -1,5 +1,7 @@
 // Use generated invoices only. Exercise real PDF rendering and Tesseract,
 // with Node canvas in place of a browser canvas. Never log document content.
+import {evaluate,evaluateExceptions,answerDigest} from './eval.mjs'
+import {createHash} from 'node:crypto'
 import assert from 'node:assert/strict'
 import {createRequire} from 'node:module'
 import {dirname} from 'node:path'
@@ -13,15 +15,16 @@ const {createCanvas,loadImage}=createRequire(require.resolve('pdfjs-dist/package
 const fonts=dirname(require.resolve('pdfjs-dist/package.json'))+'/standard_fonts/'
 const pdfjs=await import(require('node:url').pathToFileURL(require.resolve('pdfjs-dist/legacy/build/pdf.mjs')))
 const extended=process.argv.includes("--portfolio")
-const invoice=async(bad=false,count=1,offset=425)=>{
+const invoice=async(bad=false,count=1,offset=425,control=null)=>{
  const pdf=await PDFDocument.create(),font=await pdf.embedFont(StandardFonts.Helvetica)
- const expected={kind:'invoice',reference:'EX-425',period:'2026-12',meter:'MT-425',opening:'10000.00',charges:'170000.00',taxable:'170000.00',tax:'23800.00',vatRate:'14',credits:'3500.00',payments:'1500.00',closing:'198800.00',kwh:'100000',rate:'1.10',energy:bad?'170000.00':'110000.00'}
  for(let i=0;i<count;i++){
   const page=pdf.addPage([600,720])
   const lines=['Electricity invoice','Invoice number EX-'+(offset+i),'Meter number MT-'+(offset+i),'Billing month December 2026','Opening balance 10,000.00','Current charges 170,000.00','Taxable base 170,000.00','VAT 14% 23,800.00','Credits 3,500.00','Payments 1,500.00','Amount due 198,800.00','Usage 100000','Unit rate 1.10','Energy charge '+(bad?'170,000.00':'110,000.00'),'Page 1 of 1']
+  if(control==='missing-tax')lines.splice(7,1)
+  if(control==='broken-sequence')lines[14]='Page 1 of 2'
   for(const [j,text] of lines.entries())page.drawText(text,{x:44,y:660-j*42,size:18,font})
  }
- return {bytes:await pdf.save(),expected}
+ return pdf.save()
 }
 const render=async bytes=>{
  const task=pdfjs.getDocument({data:bytes.slice(),standardFontDataUrl:fonts,isEvalSupported:false,useSystemFonts:false,disableFontFace:true})
@@ -52,7 +55,7 @@ async function distort(image,name){
  }
  return c
 }
-const stats={fields:0,exact:0,wrongPass:0,ready:0,verified:0,disputes:0,starts:0,reads:0,ms:0}
+const stats={starts:0,reads:0}
 const langPath=dirname(require.resolve('@tesseract.js-data/eng/package.json'))+'/4.0.0_best_int'
 const engine=require('tesseract.js')
 const create=async()=>{
@@ -63,101 +66,122 @@ const create=async()=>{
   return w.recognize(image.toBuffer('image/png'),...args)
  }}
 }
-const names=['document']
-const saved=names.map(k=>Object.getOwnPropertyDescriptor(globalThis,k))
+// Capture actual behaviour before comparison. No answer key is passed into PRISM or AXIOM.
+const noop=()=>{}
+const records=[]
+async function observe(draft,variant){
+ const row={...draft.row}
+ draft.source={ocr:!!draft.ocr}
+ await prepare(draft,records,'eval')
+ const alias='Meter-'+createHash('sha256').update('eval|'+row.meter).digest('hex').slice(0,16)
+ const alerts=concerns(draft,records,[draft]),blocked=blockers(draft).length!==0
+ const span=draft.spans?.energy?.[0],box=span?.box
+ let report=null
+ try{report=replay([check(draft.row)])[0]}catch(e){if(!e.publicMessage)throw e}
+ return {row,variant,ocr:draft.ocr,page:draft.page,endPage:draft.ocr?draft.page:draft.endPage,
+  evidencePage:box?.right>box?.x&&box?.bottom>box?.y?span.page:null,
+  excluded:!!draft.skip,aliasOK:draft.row.site===alias&&!('meter' in draft.row),
+  scanWarning:alerts.includes('Check scan against source'),chargeWarning:alerts.includes('Energy charge difference'),
+  blocked,ready:!blocked&&!alerts.length,report}
+}
+function challenge(suite,rows,mutate,reason){
+ const copy=structuredClone(rows)
+ mutate(copy)
+ assert.throws(()=>evaluate(suite,copy,stats),reason)
+}
+function finish(suite,rows,timing={}){
+ const result=evaluate(suite,rows,stats)
+ console.log('EVAL',JSON.stringify({...result,...timing}))
+ return result
+}
+const saved=Object.getOwnPropertyDescriptor(globalThis,'document')
 globalThis.document={createElement:t=>t==='canvas'?createCanvas(1,1):{},head:{append:s=>s.onload()}}
 const controller=new AbortController()
 const session=reader.createReader(controller.signal,create)
-try{
- const standard=await invoice(),bad=await invoice(true)
- const goodPage=await render(standard.bytes),badPage=await render(bad.bytes)
- {
-  const bundle=await invoice(false,12)
-  const native=await Promise.all(Array.from({length:50},(_,i)=>invoice(false,1,1000+i)))
-  const start=performance.now()
-  let count=0
-  for(const [i,input] of native.entries()){
-   const [r]=await reader.pdf(input.bytes,()=>{},controller.signal,session,pdfjs)
-   assert.equal(r.row.reference,'EX-'+(1000+i))
-   assert.equal(r.row.meter,'MT-'+(1000+i))
-   await prepare(r,[],'native')
-   assert.deepEqual(blockers(r),[])
-   assert.deepEqual(concerns(r,[],[r]),[])
-   assert.equal(replay([check(r.row)])[0].outcome,'Verified')
-   count++
+const parse=bytes=>reader.pdf(bytes,noop,controller.signal,session,pdfjs)
+const single=async bytes=>{
+ const rows=await parse(bytes)
+ assert.equal(rows.length,1,'Expected exactly one draft per single-invoice PDF')
+ return rows[0]
+}
+async function exceptions(){
+ const observed=[]
+ for(const name of ['missing-tax','broken-sequence','duplicate-reference','duplicate-meter-month']){
+  const d=await single(await invoice(false,1,900,name))
+  await prepare(d,[],'eval')
+  const existing=name==='duplicate-reference'?[{inputs:{reference:'EX-900'}}]:
+    name==='duplicate-meter-month'?[{inputs:{reference:'OTHER',site:d.row.site,period:'2026-12'}}]:[]
+  const alerts=concerns(d,existing,[d]),missing=blockers(d)
+  const reason={
+   'missing-tax':missing.includes('tax')&&d.row.tax==null,
+   'broken-sequence':alerts.includes('Last page missing'),
+   'duplicate-reference':alerts.includes('Duplicate reference'),
+   'duplicate-meter-month':alerts.includes('Duplicate meter month')
+  }[name]
+  observed.push({name,ready:!alerts.length&&!missing.length,reason})
+ }
+ evaluateExceptions(observed)
+ console.log('EVAL 4/4 exception controls accounted for')
+}
+async function portfolio(){
+ const source=[]
+ for(let i=0;i<50;i++){
+  const variant=variants[i%7]
+  const img=await distort(await render(await invoice(i%7===0,1,3000+i)),variant)
+  source.push({bytes:img.toBuffer('image/png'),variant})
+ }
+ stats.starts=stats.reads=0
+ const batch=reader.createReader(controller.signal,create)
+ try{
+  const start=performance.now(),rows=[],durations=[]
+  for(const entry of source){
+   const t=performance.now()
+   const img=createCanvas(1200,1440)
+   img.getContext('2d').drawImage(await loadImage(entry.bytes),0,0)
+   rows.push(await observe(await batch.scan(img,noop,1),entry.variant))
+   durations.push(Math.round(performance.now()-t))
   }
-  console.log('ParseJudge native',count,'PDFs in',Math.round(performance.now()-start),'ms')
-  const rows=await reader.pdf(bundle.bytes,()=>{},controller.signal,session,pdfjs)
-  assert.equal(rows.length,12)
-  assert.equal(stats.starts,0)
-  rows.forEach((r,i)=>{assert.equal(r.row.reference,'EX-'+(425+i));assert.equal(r.row.energy,'110000.00');assert.equal(r.page,i+1);assert(r.spans.energy?.length)})
- }
- for(const name of variants){
-  const dispute=name==='dispute',expected=dispute?bad.expected:standard.expected
-  const img=await distort(dispute?badPage:goodPage,name)
+  const totalMs=Math.round(performance.now()-start)
+  const ordered=durations.slice().sort((a,b)=>a-b)
+  finish('portfolio',rows,{firstMs:durations[0],totalMs,p95Ms:ordered[Math.ceil(ordered.length*.95)-1]})
+  challenge('portfolio',rows,r=>delete r[0].row.tax,/fields tax/)
+  challenge('portfolio',rows,r=>r[0].report.energyDiff--,/calculation/)
+  challenge('portfolio',rows,r=>r.pop(),/document count/)
+  console.log('EVAL rejected 6 mutations on actual reader outputs')
+ }finally{await batch.close()}
+}
+try{
+ console.log('EVAL answers',answerDigest)
+ const native=await Promise.all(Array.from({length:50},(_,i)=>invoice(false,1,1000+i)))
+ const start=performance.now(),nativeResults=[]
+ for(const bytes of native)nativeResults.push(await observe(await single(bytes),'digital'))
+ finish('native',nativeResults,{totalMs:Math.round(performance.now()-start)})
+ const bundle=await parse(await invoice(false,12))
+ const grouped=await Promise.all(bundle.map(r=>observe(r,'digital')))
+ finish('bundle',grouped)
+ challenge('native',nativeResults,r=>r.forEach(d=>d.ready=false),/routing/)
+ challenge('bundle',grouped,r=>r[0].row.meter=r[1].row.meter,/fields meter/)
+ challenge('bundle',grouped,r=>r[0].report=r[1].report,/report identity/)
+ finish('digitalDispute',[await observe(await single(await invoice(true)),'digital')])
+ await exceptions()
+ assert.equal(stats.starts,0,'Digital controls must never need OCR')
+ const good=await render(await invoice()),bad=await render(await invoice(true))
+ const rows=[]
+ let scanMs=0
+ for(const variant of variants){
+  const img=await distort(variant==='dispute'?bad:good,variant)
   const t=performance.now()
-  const data=await session.scan(img,()=>{},1)
-  const elapsed=Math.round(performance.now()-t)
-  stats.ms+=elapsed
-  const draft=data
-  draft.source={ocr:true}
-  const keys=Object.keys(expected),missed=keys.filter(k=>draft.row[k]!==expected[k])
-  stats.fields+=keys.length;stats.exact+=keys.length-missed.length
-  await prepare(draft,[],'benchmark')
-  const ready=!blockers(draft).length&&!concerns(draft,[],[draft]).length
-  let outcome='Incomplete'
-  try{outcome=replay([check(draft.row)])[0].outcome}catch(e){if(!e.publicMessage)throw e}
-  if(ready)stats.ready++
-  if(outcome==='Verified'&&!missed.length)stats.verified++
-  if(ready&&(missed.length||dispute))stats.wrongPass++
-  if(dispute&&outcome==='Discrepancy'&&draft.row.energy===expected.energy)stats.disputes++
-  console.log('ParseJudge',name,elapsed,'ms',outcome,'missed',missed.join(',')||'none','ready',ready)
+  const d=await session.scan(img,noop,1)
+  scanMs+=Math.round(performance.now()-t)
+  rows.push(await observe(d,variant))
  }
- console.log('ParseJudge summary',JSON.stringify(stats))
- {
-  assert.equal(stats.starts,1)
-  assert.equal(stats.wrongPass,0)
-  assert.equal(stats.disputes,1)
-  assert(stats.exact===stats.fields)
- }
+ finish('scans',rows,{scanMs})
  if(extended){
   await session.close()
-  const batch=reader.createReader(controller.signal,create)
-  const result={docs:0,ready:0,verified:0,exact:0,fields:0,wrongPass:0,disputes:0,caught:0,firstMs:0,totalMs:0}
-  const source=[]
-  for(let i=0;i<50;i++){
-   const id=3000+i,dispute=i%7===0
-   const {bytes,expected}=await invoice(dispute,1,id)
-   const img=await distort(await render(bytes),variants[i%7])
-   source.push({bytes:img.toBuffer('image/png'),dispute,expected:{...expected,reference:'EX-'+id,meter:'MT-'+id}})
-  }
-  try{
-   const start=performance.now()
-   for(const entry of source){
-    const img=createCanvas(1200,1440)
-    img.getContext('2d').drawImage(await loadImage(entry.bytes),0,0)
-    const d=await batch.scan(img,()=>{},1)
-    d.source={ocr:true}
-    const keys=Object.keys(entry.expected),wrong=keys.filter(k=>entry.expected[k]!==d.row[k])
-    result.exact+=keys.length-wrong.length;result.fields+=keys.length
-    await prepare(d,[],'test')
-    const ready=!blockers(d).length&&!concerns(d,[],[d]).length
-    if(ready)result.ready++
-    if(ready&&(wrong.length||entry.dispute))result.wrongPass++
-    if(entry.dispute)result.disputes++
-    try{
-     const r=replay([check(d.row)])[0]
-     if(entry.dispute&&r.energyDiff===6000000)result.caught++
-     if(!wrong.length&&r.outcome==='Verified')result.verified++
-    }catch(e){if(!e.publicMessage)throw e}
-    if(!result.docs++)result.firstMs=Math.round(performance.now()-start)
-   }
-   result.totalMs=Math.round(performance.now()-start)
-   console.log('ParseJudge 50 scans',JSON.stringify(result))
-   assert.equal(result.wrongPass,0)
-  }finally{await batch.close()}
+  await portfolio()
  }
 }finally{
- await session?.close()
- names.forEach((k,i)=>{if(saved[i])Object.defineProperty(globalThis,k,saved[i]);else delete globalThis[k]})
+ await session.close()
+ if(saved)Object.defineProperty(globalThis,'document',saved)
+ else delete globalThis.document
 }
