@@ -1,5 +1,30 @@
 # EXENOS · Internal evaluation record
 
+## A2 · Dated BPC reference register · 20 December 2026
+
+**Decision.** Preserve the comparisons already present in v9. Grant no new tariff coverage or human approval. The register contains eight immutable entries. Large business and mining retain different prices even though both use TOU 8. An explicit class is required. WUC, government, pumping and other unsupported schedules remain outside this register.
+
+| First supported month | Replacement boundary, exclusive | Reviewed through, inclusive | Prior measured peaks for demand classes |
+|---|---|---|---|
+| July 2025 | 1 August 2026 | 31 July 2026 | 12 months in kW |
+| August 2026 | Unknown | 31 December 2026 | 6 months in kVA |
+
+The review cutoff limits the months EXENOS can compare. It does not declare a legal expiry. No January 2027 rate is enabled. The [signed BERA statement of 13 July 2026](https://www.bera.co.bw/downloads/Electricity/BPC%202026-27%20Tariff%20Application%20-%20Public%20Notice/Press%20Release%20-%20Electricity%20Tariff%20Adjustments%20For%202026_27%20-%20signed.pdf) confirms the effective date and change in demand measurement. Use the new published prices directly. Do not apply another increase. [Consultation requests](https://www.bera.co.bw/electricity.php) do not provide approved prices.
+
+**Evidence.** The two previously saved BPC sheets are under `tests/` with their SHA-256 digests and source addresses in the register. Each hash identifies the retained copy. A digest cannot authenticate the publisher. The 2026 image could not be downloaded again during this review. Both local sheets were checked visually against the existing references. The earlier unit relies on the later BERA description. Human approval and independent contract interpretation remain pending. The code pins the entire register and accepts only named published reference rows. Remote downloads and customer input cannot grant approval.
+
+**Scope and assumptions.** Only complete calendar months are compared. Dates supplied to the structured API must cover the named month. A crossed or incomplete period and declared special terms leave the balance calculation available. Estimated peaks cannot fill a required demand month. Missing actual dates leave a visible assumption. The P0.10/kWh levy, one monthly fixed fee, separate line rounding to the nearest thebe with ties rounded up and marginal small-business bands preserve prior modelling choices. Confirm these assumptions before using results in a dispute.
+
+**Reproduction.** Use the A1 commands below. The new offline test verifies both source copies, all price rows, class and date boundaries, unsupported inputs and 18 deliberately broken registers. It compares 72 results to frozen SHA-256 digests from the unmodified v9 engine. For each month from July 2025 to December 2026 in order, replay small, medium, large and mining using the history generator in `tests/tariffs.test.mjs`. Hash the last v9 report as JSON. The candidate omits only the five new provenance fields from this comparison. The old report includes breakdowns, notes, outcome, findings and prior sources. This is a compatibility test. Independent tariff validation remains A3.
+
+**Results.** Full isolated preview `dpl_65uzfvNU2BQ2JBehGJ3BRdbM9jKG` completed on Node 26.15.1. All 72 historical comparisons matched and 18 invalid registers were rejected. The 50 scans retained 750 matched fields, 42 clean calculations, eight planted discrepancies and zero automatically eligible scans. The registry returned no dependency findings. Nine local test files and ten static page checks passed. Five additional report markup checks used a simulated document. No live account or storage test was run.
+
+A separate A1 experiment in preview `dpl_4yWg2vXm3u3ReVjAPWwRTpPYtdKS` paired both the ordinary and disputed invoice with each of the seven image conditions. All 14 matched the field and discrepancy expectations and stayed in review. This one-off control used a single layout. It does not alter the frozen benchmark.
+
+**Change control.** Keep new proposals separate. Review the source copy, service dates, class, tax, history, transition, exception handling, rate scale and independent worked examples before changing an entry. Preserve historical versions. Review changes to the digest and tests separately from the candidate calculation. A changed comparison or changed evidence can reopen a review. An unsupported month now uses the three-month general history and a reason for withholding the BPC calculation. The 72 hashes cover supported months only.
+
+**Rollback.** Before promotion retain the current deployment. No schema migration is needed. If new rows contain service dates, estimated peaks or special terms, an older calculator would ignore those restrictions. In that case pause new imports and comparisons and retain the eligibility checks while restoring the prior calculation. Recheck affected decisions before re-enabling access. Never drop the stored evidence.
+
 ## A1 · 9.1.0 candidate · 20 December 2026
 
 **Scope.** The customer reader, financial logic, API, pages and database migrations are unchanged. Keep confirming scans. These tests measure a single generated English layout. They do not establish accuracy on BPC records, correctness of a tariff schedule, customer savings or time saved.
