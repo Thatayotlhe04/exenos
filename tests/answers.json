@@ -1,0 +1,30 @@
+{
+  "version": "invoice-2026-12-v1",
+  "row": {
+    "kind": "invoice",
+    "reference": "EX-425",
+    "meter": "MT-425",
+    "period": "2026-12",
+    "opening": "10000.00",
+    "charges": "170000.00",
+    "taxable": "170000.00",
+    "tax": "23800.00",
+    "vatRate": "14",
+    "credits": "3500.00",
+    "payments": "1500.00",
+    "closing": "198800.00",
+    "kwh": "100000",
+    "rate": "1.10",
+    "energy": "110000.00"
+  },
+  "variants": ["clean","skew","shadow","jpeg","blur","faint","mixed","dispute"],
+  "disputeEnergy": "170000.00",
+  "disputeThebe": 6000000,
+  "suites": {
+    "native": {"first":1000,"docs":50,"fields":750,"verified":50,"disputes":[],"ready":50},
+    "bundle": {"first":425,"docs":12,"fields":180,"verified":12,"disputes":[],"ready":12},
+    "digitalDispute": {"first":425,"docs":1,"fields":15,"verified":0,"disputes":[425],"ready":0},
+    "scans": {"docs":8,"fields":120,"verified":7,"disputes":["dispute"],"ready":0},
+    "portfolio": {"first":3000,"docs":50,"fields":750,"verified":42,"disputes":[3000,3007,3014,3021,3028,3035,3042,3049],"ready":0}
+  }
+}

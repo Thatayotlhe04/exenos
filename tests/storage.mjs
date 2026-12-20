@@ -3,8 +3,8 @@ import {randomUUID} from 'node:crypto'
 import assert from 'node:assert/strict'
 import {ledgerStore} from '../lib/store.mjs'
 import {verify} from './api.test.mjs'
-if(!process.env.LEDGER_STORE)throw Error('Missing production configuration')
-const config=JSON.parse(process.env.LEDGER_STORE)
+if(process.env.VERCEL || process.env.LEDGER_STORE || !process.env.TEST_LEDGER_STORE)throw Error('Use an isolated TEST_LEDGER_STORE outside the deployment environment')
+const config=JSON.parse(process.env.TEST_LEDGER_STORE)
 const scope=randomUUID()+'/'
 const store=ledgerStore(config,scope)
 const other=ledgerStore({...config,access:'0'.repeat(64)},scope)

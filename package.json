@@ -1,6 +1,6 @@
 {
   "name": "exenos",
-  "version": "9.0.0",
+  "version": "9.1.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -9,7 +9,11 @@
   "scripts": {
     "test": "node --test tests/*.test.mjs",
     "build": "node tests/build.mjs",
-    "parsejudge": "node tests/parsejudge.mjs"
+    "parsejudge": "node tests/parsejudge.mjs",
+    "test:access": "node --test tests/api.test.mjs tests/billing.test.mjs tests/portfolio.test.mjs tests/startup.test.mjs",
+    "test:storage": "node tests/storage.mjs",
+    "test:judge": "node --test tests/eval.test.mjs",
+    "test:release": "node tests/build.mjs --portfolio"
   },
   "dependencies": {
     "pdfjs-dist": "6.5.438",
