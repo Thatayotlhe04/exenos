@@ -26,6 +26,25 @@ const invoice=async(bad=false,count=1,offset=425,control=null)=>{
  }
  return pdf.save()
 }
+// Different ordering, vocabulary, alignment and spacing. The same economic
+// values isolate layout sensitivity from changes to the financial target.
+async function statement(dispute){
+ const pdf=await PDFDocument.create(),font=await pdf.embedFont(StandardFonts.Helvetica)
+ const page=pdf.addPage([600,720])
+ const entries=[
+  ['Invoice number','EX-425'],['Billing month','December 2026'],['Meter number','MT-425'],
+  ['Usage','100000'],['Unit rate','1.10'],['Energy charge',dispute?'170,000.00':'110,000.00'],
+  ['Previous balance','10,000.00'],['Payments','1,500.00'],['Credits','3,500.00'],
+  ['Current charges','170,000.00'],['Taxable base','170,000.00'],['VAT 14%','23,800.00'],
+  ['Balance due','198,800.00']]
+ page.drawText('Electricity statement',{font,size:23,x:54,y:668})
+ for(const [i,[label,value]] of entries.entries()){
+  const y=614-38*i-18*Math.floor(i/3),size=18
+  page.drawText(label,{font,size,x:54,y})
+  page.drawText(value,{font,size,x:532-font.widthOfTextAtSize(value,size),y})
+ }
+ return pdf.save()
+}
 const render=async bytes=>{
  const task=pdfjs.getDocument({data:bytes.slice(),standardFontDataUrl:fonts,isEvalSupported:false,useSystemFonts:false,disableFontFace:true})
  try{
@@ -177,6 +196,40 @@ try{
  }
  finish('scans',rows,{scanMs})
  if(extended){
+  const pairs=[],before=stats.reads
+  for(const variant of variants.slice(0,7)){
+   for(const original of [good,bad]){
+    const img=await distort(original,variant)
+    pairs.push(await observe(await session.scan(img,noop,1),variant))
+   }
+  }
+  const work={starts:stats.starts,reads:stats.reads-before}
+  console.log('EVAL',JSON.stringify(evaluate('paired',pairs,work)))
+  for(const [index,change,reason] of [
+   [1,x=>x.ready=true,/routing/],[2,x=>x.row.tax='0',/fields/],
+   [3,x=>x.report.energyDiff=0,/calculation/],[4,x=>x.evidencePage=null,/provenance/],
+   [5,x=>x.report.findings=[],/finding/],[6,x=>x.variant='mixed',/source type/]
+  ]){
+   const altered=structuredClone(pairs)
+   change(altered[index])
+   assert.throws(()=>evaluate('paired',altered,work),reason)
+  }
+  const second=[],priorReads=stats.reads
+  for(const dispute of [false,true]){
+   const bytes=await statement(dispute)
+   second.push(await observe(await single(bytes),'digital'))
+  }
+  assert.equal(stats.reads,priorReads)
+  console.log('EVAL',JSON.stringify(evaluate('statement',second)))
+  const images=[await render(await statement(false)),await render(await statement(true))]
+  const reordered=[],mark=stats.reads
+  for(const variant of variants.slice(0,7)){
+   for(const original of images){
+    const img=await distort(original,variant)
+    reordered.push(await observe(await session.scan(img,noop,1),variant))
+   }
+  }
+  console.log('EVAL reordered',JSON.stringify(evaluate('paired',reordered,{starts:stats.starts,reads:stats.reads-mark})))
   await session.close()
   await portfolio()
  }

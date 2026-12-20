@@ -109,3 +109,52 @@ assert(blockers({row:bill('2027-01',{serviceEnd:'2026-12-31'})}).includes('servi
 const scan=importRow({row:series[0],source:{format:'pdf',hash:'a'.repeat(64),ocr:true,page:1}})
 assert.equal(finding(replay([scan,...series.slice(1).map(r=>check(r))]).at(-1),'Prior scan evidence').type,'Query')
 console.log('January evidence checks passed, 32 worksheet rows and 96 printed-amount checks including December proxies')
+
+// Review fingerprints must change even if the money and findings do not.
+const {reviewSnapshot}=await import('../lib/review.mjs')
+const reports=replay(series.map((row,id)=>({...check(row),id:String(id)})))
+const lookup=new Map(reports.map(r=>[r.id,r]))
+for(const item of reports.slice(-2)){
+ const key=item.bpc?'bpc':'bpcEvidence'
+ const version=reviewSnapshot(item,lookup)
+ for(const field of ['ruleHash','ruleId','source']){
+  const changed=structuredClone(item)
+  changed[key][field]='forged'
+  assert.throws(()=>reviewSnapshot(changed,lookup),/register disagree/)
+ }
+ assert.throws(()=>reviewSnapshot({...item,[key]:undefined},lookup),/register disagree/)
+ assert.throws(()=>reviewSnapshot(item,new Map()),/Missing review source/)
+ const copy=structuredClone(lookup)
+ copy.get('0').inputs.serviceStart=undefined
+ assert.notEqual(reviewSnapshot(item,copy),version)
+ const other=structuredClone(item)
+ other.evidence.hash='d'.repeat(64)
+ assert.notEqual(reviewSnapshot(other,lookup),version)
+}
+console.log('Review binding verified for tariff amounts and evidence-only reports')
+
+// Exception evidence must survive the full path from the source to replay.
+const flags=sheet([['Charges','Tax','Estimated demand','Special terms'],
+ ['100','0','YES','false'],['100','0','measured','1'],['100','0','?','?']])
+const forDecember=d=>({...d,row:{...bill('2026-12'),...d.row}})
+const dec=d=>result([bill('2026-06'),...series.slice(0,5),forDecember(d).row])
+assert.equal(flags[0].row.specialTerms,false)
+assert.equal(flags[1].row.estimatedDemand,false)
+assert.equal(dec(flags[0]).bpc.total,undefined)
+assert.equal(dec(flags[1]).bpc,undefined)
+assert.deepEqual(blockers(forDecember(flags[2])).sort(),['estimatedDemand','specialTerms'])
+const ambiguous=extract('Demand reading type: estimated\nDemand reading type: actual')
+assert(blockers(forDecember(ambiguous)).includes('estimatedDemand'))
+const resolved=forDecember(ambiguous)
+resolved.row.estimatedDemand=false
+assert.deepEqual(blockers(resolved),[])
+const estimate=extract('Demand reading type: estimated\nSpecial terms: No')
+assert.equal(estimate.row.estimatedDemand,true)
+assert.equal(estimate.row.specialTerms,false)
+assert.equal(dec(estimate).bpc.total,undefined)
+const partial=extract('Service period 12/12/2026 to 11/01/2027')
+assert.deepEqual(blockers({row:{...bill('2026-12'),serviceStart:undefined,serviceEnd:undefined},
+ issues:partial.issues}),['serviceStart','serviceEnd'])
+assert.equal(extract('Billing period 2026-12').row.period,'2026-12')
+assert.equal(extract('Billing period 2026-12-01').row.period,'2026-12')
+console.log('Estimate, contract and ambiguous date controls passed')
