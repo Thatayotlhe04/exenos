@@ -1,5 +1,6 @@
 // PRISM, in the browser. No source bytes or unrecognised fields leave this module.
 export const labels={
+ estimatedDemand:'Estimated demand',specialTerms:'Special contract terms',
  serviceStart:'Service start',serviceEnd:'Service end',
  adjustment:'Signed adjustments incl. VAT',taxable:'Taxable base',vatRate:'VAT %',unit:'Peak unit',tariff:'BPC class',reference:'Invoice reference',period:'Billing month',site:'Supply point',opening:'Opening balance',
  charges:'Charges before tax',tax:'Tax',credits:'Credits',payments:'Payments',closing:'Balance due',
@@ -7,6 +8,8 @@ export const labels={
  peak:'Measured peak',floor:'Floor (flat only)',demandRate:'Demand unit rate',demand:'Demand charge',altRate:'Alternative P/kWh',uncertainty:'Usage ± kWh'
 }
 const aliases={
+ estimatedDemand:'estimated demand|demand estimated|demand reading type',
+ specialTerms:'special terms|special contract terms',
  serviceStart:'service start|service start date|service from',serviceEnd:'service end|service end date|service to',
  reference:'reference|invoice|invoice number|invoice no|invoice id|invoice ref|bill no|bill number|document no|quote number|quotation no|quote no|quotation number|ref',
  period:'period|month|billing period|billing month|period ending|invoice date|bill date|statement date|billing date|date of invoice|quote date|service month',
@@ -43,6 +46,13 @@ function month(raw){
 function value(k,raw){
  let s=String(raw).trim()
  if(k==='period')return month(s)
+ if(k==='specialTerms'||k==='estimatedDemand'){
+  if(/^(yes|true|1)$/i.test(s))return true
+  if(/^(no|false|0)$/i.test(s))return false
+  if(k==='estimatedDemand'&&/^estimated$/i.test(s))return true
+  if(k==='estimatedDemand'&&/^(actual|measured)$/i.test(s))return false
+  return ''
+ }
  if(k==='serviceStart'||k==='serviceEnd'){
   if(!/^(?:19|20)\d\d-\d\d-\d\d$/.test(s))return ''
   const date=new Date(s+'T00:00:00Z')
@@ -73,7 +83,14 @@ function rowBuilder(){
  function set(k,s){
   if(!s||conflict.has(k))return
   const v=value(k,s)
-  if(!v){issues.add(k);return}
+  if(v===''){
+   issues.add(k)
+   if(['estimatedDemand','specialTerms','serviceStart','serviceEnd'].includes(k)){
+    conflict.add(k)
+    delete row[k]
+   }
+   return
+  }
   if(row[k]!=null&&row[k]!==v){
    issues.add(k);conflict.add(k);delete row[k];return
   }
@@ -110,6 +127,12 @@ export function extract(text){
   if(interval){
    set('serviceStart',interval[1])
    set('serviceEnd',interval[2])
+   continue
+  }
+  // Do not silently assume a full month if a printed range is ambiguous.
+  if(/^(service|billing) period\b/i.test(raw)&&/\d[./-]\d.*(?:\bto\b|[-–—]).*\d[./-]\d/i.test(raw)){
+   set('serviceStart','unknown')
+   set('serviceEnd','unknown')
    continue
   }
   const key=clean(raw)

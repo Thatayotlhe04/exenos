@@ -80,3 +80,33 @@ for(const body of ['', '{}','unauthorised',summary({...clear,total:2}),summary({
 for(const status of [1,null,127])assert.throws(()=>assessAudit(status,summary(clear)),/unknown/)
 for(const k of ['high','critical'])assert.throws(()=>assessAudit(1,summary({...clear,[k]:1,total:1})),/finding/)
 console.log('Dependency gate rejects missing, inconsistent and high-risk audit results')
+
+// Artificial metadata for policy tests only. No invoice data or true grants.
+import {inspectInvoices} from './invoice-manifest.mjs'
+const token=n=>n.toString(16).padStart(64,'0')
+const inventory=['train','train','development'].map((partition,i)=>({
+ partition,source:token(i),invoice:token(10+i),meter:token(20+i),organisation:token(30+i),
+ layout:token(40+i),rights:token(50+i),origin:i?'invoice':'render',label:i?'adjudicated':'generator'
+}))
+const permissions=new Map(inventory.map(r=>[r.rights,{
+ ...r,active:true,[r.partition]:true,
+ reviewer:token(80),checker:token(81)
+}]))
+assert.deepEqual(inspectInvoices(inventory,permissions),{train:2,development:1,unseenLayoutDocuments:1})
+function deny(mutate){
+ const [rows,rights]=structuredClone([inventory,permissions])
+ mutate(rows[2],rights.get(rows[2].rights),rows)
+ assert.throws(()=>inspectInvoices(rows,rights),/Invoice manifest rejected/)
+}
+for(const k of ['source','invoice','meter','organisation'])deny((r,a,rows)=>{a[k]=r[k]=rows[1][k]})
+deny((r,a)=>{r.origin=a.origin='render';r.label=a.label='generator'})
+deny((r,a)=>r.label=a.label='teacher')
+deny(r=>r.partition='sealed')
+deny(r=>r.text='invoice text')
+deny((r,a)=>a.active=false)
+deny((r,a)=>a.development=false)
+deny((r,a)=>a.checker=a.reviewer)
+deny((r,a,rows)=>rows[1].label='teacher')
+deny((r,a,rows)=>rows[1].partition='development')
+assert.throws(()=>inspectInvoices(inventory,new Map()),/source rights/)
+console.log('Invoice metadata rejected 14 overlap, rights and label violations')

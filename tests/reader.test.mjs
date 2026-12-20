@@ -57,3 +57,36 @@ const inline=extract('Current charges P100,000.00    VAT P14,000.00')
 assert.equal(inline.row.charges,'100000.00')
 assert.equal(inline.row.tax,'14000.00')
 assert.equal(extract('Estimate of annual consumption\\nInvoice no: EX-5').row.kind,'invoice')
+
+const {reconcileTerms}=await import('../public/read.mjs')
+const {prepare}=await import('../public/batch.mjs')
+for(const key of ['specialTerms','estimatedDemand','serviceStart','serviceEnd']){
+ const flag=key==='specialTerms'||key==='estimatedDemand'
+ const source=flag?true:'2026-11-30'
+ const current=flag?false:'2026-12-01'
+ const pass=(value,issues=[])=>({issues,row:{[key]:value},spans:{[key]:[{page:1}]}})
+ for(const other of [pass(source),pass(undefined,[key])]){
+  const best=pass(current)
+  reconcileTerms(best,other)
+  assert.equal(best.row[key],undefined)
+  assert(best.issues.includes(key))
+  assert.equal(best.spans[key].length,2)
+  best.row.tariff='large'
+  assert(blockers(best).includes(key))
+ }
+ const same=pass(current)
+ reconcileTerms(same,pass(current))
+ assert.equal(same.row[key],current)
+ assert.deepEqual(same.issues,[])
+}
+const flagged={row:{...bill,tariff:'large',specialTerms:true,estimatedDemand:false},issues:[]}
+await prepare(flagged,[],'private')
+delete flagged.row.specialTerms
+assert(blockers(flagged).includes('specialTerms'))
+console.log('Conflicting evidence across OCR and text passes stays unresolved')
+
+const dated={row:{...bill,tariff:'large',serviceStart:'2026-12-02',serviceEnd:'2026-12-31'},issues:[]}
+await prepare(dated,[],'private')
+delete dated.row.serviceStart
+delete dated.row.serviceEnd
+assert.deepEqual(blockers(dated),['serviceStart','serviceEnd'])

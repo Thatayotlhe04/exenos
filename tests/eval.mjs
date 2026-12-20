@@ -9,9 +9,16 @@ function requirePass(condition,code){
  if(!condition)throw Error('EVAL '+code)
 }
 export function evaluate(suite,observations,{starts=0,reads=0}={}){
- const plan=answers.suites[suite]
- requirePass(Object.hasOwn(answers.suites,suite),'suite')
- const scan=['scans','portfolio'].includes(suite)
+ // Keep the frozen legacy suites intact. Cross every condition with
+ // both outcomes, then check the second layout separately.
+ const extra={
+  paired:{docs:14,fields:210,verified:7,disputes:[1,3,5,7,9,11,13],ready:0},
+  statement:{docs:2,fields:30,verified:1,disputes:[1],ready:1}
+ }
+ const added=Object.hasOwn(extra,suite)
+ const plan=added?extra[suite]:answers.suites[suite]
+ requirePass(added||Object.hasOwn(answers.suites,suite),'suite')
+ const scan=['scans','portfolio','paired'].includes(suite)
  requirePass(keys.length===15&&plan.fields===plan.docs*keys.length,'answer schema')
  requirePass(Array.isArray(observations)&&observations.length===plan.docs,'document count')
  const counts={docs:0,fields:0,exact:0,verified:0,caught:0,ready:0,wrongPass:0,excluded:0}
@@ -20,8 +27,8 @@ export function evaluate(suite,observations,{starts=0,reads=0}={}){
   const before=failures.length
   const result=observations[i]
   const id=(plan.first??425)+i
-  const variant=scan?answers.variants[suite==='scans'?i:i%7]:'digital'
-  const dispute=plan.disputes.includes(suite==='scans'?variant:id)
+  const variant=scan?answers.variants[suite==='scans'?i:suite==='paired'?Math.floor(i/2):i%7]:'digital'
+  const dispute=plan.disputes.includes(added?i:suite==='scans'?variant:id)
   const expected={...answers.row}
   if(plan.first){expected.reference='EX-'+id;expected.meter='MT-'+id}
   if(dispute)expected.energy=answers.disputeEnergy

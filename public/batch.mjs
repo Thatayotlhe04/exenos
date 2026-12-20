@@ -6,6 +6,7 @@ export async function prepare(d,records,workspace){
   const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(workspace+'|bill|'+v.reference))
   v.reference='Bill-'+Array.from(new Uint8Array(digest).slice(0,8),i=>i.toString(16).padStart(2,'0')).join('')
  }
+ d.detectedTerms=['estimatedDemand','specialTerms','serviceStart','serviceEnd'].filter(k=>v[k]!=null)
  if(v.meter){
   if(d.spans?.meter)d.spans.site=d.spans.meter
   const bytes=new TextEncoder().encode(workspace+'|'+v.meter)
@@ -28,7 +29,10 @@ export function blockers(d){
  if(v.tariff){
   required.push('site','period','kwh')
   if(v.peak)required.push('unit')
-  if(v.serviceStart||v.serviceEnd||d.issues?.some(k=>k==='serviceStart'||k==='serviceEnd')){
+  for(const key of ['specialTerms','estimatedDemand']){
+   if((d.issues?.includes(key)||d.detectedTerms?.includes(key))&&typeof v[key]!=='boolean')invalid.push(key)
+  }
+  if(v.serviceStart||v.serviceEnd||d.detectedTerms?.some(k=>k.startsWith('service'))||d.issues?.some(k=>k==='serviceStart'||k==='serviceEnd')){
    required.push('serviceStart','serviceEnd')
    if(v.serviceStart&&v.serviceEnd&&v.serviceStart>v.serviceEnd)invalid.push('serviceStart','serviceEnd')
   }
@@ -53,6 +57,8 @@ export function concerns(d,records,drafts){
  if(d.suggested)alerts.push('Confirm previous class')
  if(v.kind!=='quote'&&(!v.site||!v.period))alerts.push('Missing meter or month')
  if(v.tariff&&v.serviceStart&&v.serviceEnd&&v.serviceStart>v.serviceEnd)alerts.push('Service end precedes start')
+ if(v.tariff&&v.estimatedDemand)alerts.push('Estimated demand cannot establish a measured peak')
+ if(v.tariff&&v.specialTerms)alerts.push('Special terms require contract review')
  if(v.tariff&&v.adjustment==null)alerts.push('Confirm adjustments')
  if(v.tariff==='large'&&d.issues.includes('tariff'))alerts.push('Check large vs mining')
  if(+v.energy+(+v.demand||0)>+v.charges)alerts.push('Check component split')
