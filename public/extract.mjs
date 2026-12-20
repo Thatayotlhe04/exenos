@@ -1,11 +1,13 @@
 // PRISM, in the browser. No source bytes or unrecognised fields leave this module.
 export const labels={
+ serviceStart:'Service start',serviceEnd:'Service end',
  adjustment:'Signed adjustments incl. VAT',taxable:'Taxable base',vatRate:'VAT %',unit:'Peak unit',tariff:'BPC class',reference:'Invoice reference',period:'Billing month',site:'Supply point',opening:'Opening balance',
  charges:'Charges before tax',tax:'Tax',credits:'Credits',payments:'Payments',closing:'Balance due',
  kwh:'Usage (kWh)',rate:'P per kWh',energy:'Energy charge',confirmed:'Ledger payments',
  peak:'Measured peak',floor:'Floor (flat only)',demandRate:'Demand unit rate',demand:'Demand charge',altRate:'Alternative P/kWh',uncertainty:'Usage ± kWh'
 }
 const aliases={
+ serviceStart:'service start|service start date|service from',serviceEnd:'service end|service end date|service to',
  reference:'reference|invoice|invoice number|invoice no|invoice id|invoice ref|bill no|bill number|document no|quote number|quotation no|quote no|quotation number|ref',
  period:'period|month|billing period|billing month|period ending|invoice date|bill date|statement date|billing date|date of invoice|quote date|service month',
  meter:'meter no|meter number|meter id|meter serial number|meter serial|meter code',tariff:'tariff class|customer class|tariff category|bpc class|type of user',unit:'demand unit|peak unit',adjustment:'net adjustments|signed adjustments|adjustments incl vat|signed adjustments incl vat',vatRate:'vat rate|vat percent',taxable:'taxable base|vat base|taxable amount',site:'site|site label|supply point|site name|location|branch|property',
@@ -41,6 +43,11 @@ function month(raw){
 function value(k,raw){
  let s=String(raw).trim()
  if(k==='period')return month(s)
+ if(k==='serviceStart'||k==='serviceEnd'){
+  if(!/^(?:19|20)\d\d-\d\d-\d\d$/.test(s))return ''
+  const date=new Date(s+'T00:00:00Z')
+  return Number.isFinite(date.getTime())&&date.toISOString().slice(0,10)===s?s:''
+ }
  if(k==='tariff'){
   const key=clean(s)
   if(/^(small( business)?|tou 6)$/.test(key))return 'small'
@@ -72,12 +79,17 @@ function rowBuilder(){
   }
   row[k]=v
  }
- return {set,result:()=>({row,issues:[...issues].filter(k=>!row[k]||conflict.has(k))})}
+ return {set,result:()=>{
+  if(!row.period&&!issues.has('period')&&row.serviceStart&&row.serviceEnd&&
+     row.serviceStart.slice(0,7)===row.serviceEnd.slice(0,7))row.period=row.serviceStart.slice(0,7)
+  return {row,issues:[...issues].filter(k=>!row[k]||conflict.has(k))}
+ }}
 }
 export function fieldLabel(line){
  const key=clean(line)
  return names.find(([label])=>key===label||key.startsWith(label+' '))?.[1]
 }
+export const serviceInterval=raw=>raw.match(/^(?:billing|service) period\s*[:=]?\s*(\d{4}-\d\d-\d\d)\s*(?:to|–|—| - )\s*(\d{4}-\d\d-\d\d)$/i)
 export function extract(text){
  if(text.length>500000)throw Error('Too much text in this document. Split it by bill.')
  if(foreign.test(text))throw Error('Check currency. This workspace only compares BWP documents.')
@@ -94,6 +106,12 @@ export function extract(text){
  for(let i=0;i<lines.length;i++){
   const raw=lines[i]
   if(raw.length>500)continue
+  const interval=serviceInterval(raw)
+  if(interval){
+   set('serviceStart',interval[1])
+   set('serviceEnd',interval[2])
+   continue
+  }
   const key=clean(raw)
   for(const [label,k] of names){
    if(k==='kind'||k==='currency'||(!key.startsWith(label+' ')&&key!==label))continue

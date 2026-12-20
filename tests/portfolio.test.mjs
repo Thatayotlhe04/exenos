@@ -136,3 +136,31 @@ assert.equal(restored.bpc.demand,dec.bpc.demand)
 assert(!restored.reviewed)
 assert.notEqual(restored.snapshot,dec.snapshot)
 console.log('Peak corrections, audit trail, stale submissions and dependent reviews passed')
+
+// Exercise the same batched intake, stored rows, replay and review guards as the workspace.
+const julyToDec=docs.slice(1).map(({row},i)=>{
+ const end=[31,31,30,31,30,31][i]
+ return {row:{...row,unit:i?'kVA':'kW',serviceStart:row.period+'-01',serviceEnd:row.period+'-'+end}}
+})
+const jan={row:{...docs.at(-1).row,reference:'New-year',period:'2027-01',serviceStart:'2027-01-01',
+ serviceEnd:'2027-01-31',reviewThrough:'2028-12-31',bpc:{total:1}}}
+await send(hist,'create',{items:[jan]})
+const saved=(await send(hist,'list')).data.records[0]
+assert.equal(saved.inputs.serviceStart,'2027-01-01')
+assert.equal(saved.inputs.reviewThrough,undefined)
+assert.equal(saved.bpc,undefined)
+assert.equal(saved.bpcEvidence.gaps.length,6)
+await send(hist,'review',{id:saved.id,snapshot:saved.snapshot,reviewed:true})
+const julyBill=(await send(hist,'list')).data.records.find(r=>r.inputs.period==='2026-07')
+const edit={id:julyBill.id,snapshot:julyBill.snapshot,reason:'Revised reading',peak:'900'}
+const reopened=(await send(hist,'correctPeak',edit)).data.records[0]
+assert.equal(reopened.id,saved.id)
+assert.equal(reopened.reviewed,false)
+assert.notEqual(reopened.snapshot,saved.snapshot)
+assert.equal(reopened.bpc,undefined)
+const rollover=await send(null,'signup',{name:'rollover',password})
+const batch=(await send(rollover,'create',{items:[...julyToDec,jan]})).data.records[0]
+assert.deepEqual(batch.bpcEvidence.gaps,[{period:'2026-07',reasons:['kW only']}])
+assert.equal(batch.sources.length,6)
+assert.equal(batch.bpc,undefined)
+console.log('January import, storage replay in memory and July review invalidation passed')

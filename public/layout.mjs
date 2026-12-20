@@ -1,4 +1,4 @@
-import {extract,fieldLabel} from './extract.mjs'
+import {extract,fieldLabel,serviceInterval} from './extract.mjs'
 
 const numeric=/^(?:P|BWP)?\s*[-(]?\d[\d., ]*\)?$/i
 const union=words=>({
@@ -100,6 +100,12 @@ export function fromLines(lines){
   if(list.length<12)list.push(l)
  }
  for(const [i,l] of lines.entries()){
+  if(serviceInterval(l.text)){
+   add('serviceStart',l)
+   add('serviceEnd',l)
+   if(draft.row.period===draft.row.serviceStart?.slice(0,7))add('period',l)
+   continue
+  }
   const k=fieldLabel(l.text)
   if(k&&k!=='kind'&&k!=='currency'){
    add(k,l)

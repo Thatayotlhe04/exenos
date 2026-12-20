@@ -23,16 +23,20 @@ export async function prepare(d,records,workspace){
  }
 }
 export function blockers(d){
- const v=d.row,required=['reference','charges','tax']
+ const v=d.row,required=['reference','charges','tax'],invalid=[]
  if(v.kind==='quote')required.push('closing')
  if(v.tariff){
   required.push('site','period','kwh')
   if(v.peak)required.push('unit')
+  if(v.serviceStart||v.serviceEnd||d.issues?.some(k=>k==='serviceStart'||k==='serviceEnd')){
+   required.push('serviceStart','serviceEnd')
+   if(v.serviceStart&&v.serviceEnd&&v.serviceStart>v.serviceEnd)invalid.push('serviceStart','serviceEnd')
+  }
  }else for(const fields of [['kwh','rate','energy'],['peak','floor','demandRate','demand']])
   if(fields.some(k=>v[k]))required.push(...fields)
  if(v.taxable)required.push('vatRate')
  if(v.confirmed)required.push('payments')
- return [...new Set(required.filter(k=>!v[k]))]
+ return [...new Set(required.filter(k=>!v[k]).concat(invalid))]
 }
 export function concerns(d,records,drafts){
  const v=d.row,alerts=[]
@@ -48,6 +52,7 @@ export function concerns(d,records,drafts){
  if(d.issues.length)alerts.push('Unclear fields')
  if(d.suggested)alerts.push('Confirm previous class')
  if(v.kind!=='quote'&&(!v.site||!v.period))alerts.push('Missing meter or month')
+ if(v.tariff&&v.serviceStart&&v.serviceEnd&&v.serviceStart>v.serviceEnd)alerts.push('Service end precedes start')
  if(v.tariff&&v.adjustment==null)alerts.push('Confirm adjustments')
  if(v.tariff==='large'&&d.issues.includes('tariff'))alerts.push('Check large vs mining')
  if(+v.energy+(+v.demand||0)>+v.charges)alerts.push('Check component split')
