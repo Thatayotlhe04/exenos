@@ -14,7 +14,7 @@ export async function prepare(d,records,workspace){
   v.site='Meter-'+Array.from(new Uint8Array(digest).slice(0,8),i=>i.toString(16).padStart(2,'0')).join('')
   delete v.meter
  }
- if(!v.site||v.kind==='quote')return
+ if(!v.site||v.kind==='quote'||d.issues.includes('period'))return
  const history=records.map(r=>r.inputs).filter(a=>a.site&&normal(a.site)===normal(v.site)&&a.period<v.period&&a.kind!=='quote').sort((a,b)=>b.period.localeCompare(a.period))
  if(!history.length)return
  v.site=history[0].site
@@ -53,6 +53,9 @@ export function concerns(d,records,drafts){
  if(d.issues.includes('kind'))alerts.push('Confirm document type')
  if(d.formula)alerts.push('Spreadsheet formulas')
  if(d.levyHint)alerts.push(d.levyHint)
+ if(d.issueDateOnly)alerts.push('Only an issue date was found. Confirm the service month on the original.')
+ else if(d.issues.includes('period'))alerts.push('Check the billing month against the service dates')
+ if(v.serviceStart&&v.serviceEnd&&v.serviceStart.slice(0,7)!==v.serviceEnd.slice(0,7))alerts.push('Service spans more than one month')
  if(d.issues.length)alerts.push('Unclear fields')
  if(d.suggested)alerts.push('Confirm previous class')
  if(v.kind!=='quote'&&(!v.site||!v.period))alerts.push('Missing meter or month')

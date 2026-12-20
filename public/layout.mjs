@@ -106,7 +106,10 @@ export function fromLines(lines){
    if(draft.row.period===draft.row.serviceStart?.slice(0,7))add('period',l)
    continue
   }
-  const k=fieldLabel(l.text)
+  const label=fieldLabel(l.text)
+  if(label==='issued'&&!draft.issueDateOnly)continue
+  const k=label==='issued'?'period':label
+  if((k==='serviceStart'||k==='serviceEnd')&&draft.row.period===draft.row[k]?.slice(0,7))add('period',l)
   if(k&&k!=='kind'&&k!=='currency'){
    add(k,l)
    if(!/\d/.test(l.text)&&numeric.test(lines[i+1]?.text||'')&&lines[i+1].page===l.page)add(k,lines[i+1])
@@ -124,7 +127,8 @@ export function groupPages(pages){
  let expected=null
  for(const page of pages){
   const text=page.lines.map(l=>l.text).join('\n')
-  const {reference:ref,meter,period}=page.row
+  const {reference:ref,meter}=page.row
+  const period=page.issueDateOnly?undefined:page.row.period
   const markers=[...text.matchAll(/\bpage\s+(\d+)\s*(?:of|\/)\s*(\d+)\b/gi)]
   const index=Number(markers[0]?.[1]),total=Number(markers[0]?.[2])
   const last=groups.at(-1)
