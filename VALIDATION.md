@@ -1,5 +1,17 @@
 # EXENOS · Internal evaluation record
 
+## A1–A3 review · 20 December 2026
+
+**Disposition.** Engineering checks passed. Keep v9 live pending the storage and human release checks below. No new tariff coverage, training or customer-data reuse is authorised. See [invoice model decision](INVOICE-MODELS.md).
+
+**A1.** Isolated build `dpl_2tMTEneYwXNEntpJe7o9LCDZmxzi` ran `node tests/build.mjs --portfolio` on Node 26.15.1. The original and reordered layouts each paired an ordinary bill and a disputed bill under seven conditions. Each layout matched 210 of 210 fields across 14 scans and caught all seven planted discrepancies. Both layouts use the same underlying figures. The two new native statements matched 30 fields, with one ready and one dispute. The original 50 native PDFs and 12 bundled bills matched 750 and 180 fields respectively.
+
+The separate 50-scan regression took 44.536 seconds, matched 750 fields, verified 42 calculations and caught eight differences. No scan was automatically ready. The error rate among ready scans is undefined. All these documents are generated. These results measure software behaviour only. The offline manifest tests use fictional permissions. No independent real-invoice evaluation or timed human comparison took place.
+
+**A2.** All 72 historical results matched and all 18 invalid registers failed as expected. The server now checks the review against the selected rule, its fingerprint, source, status, cutoff and supporting evidence. At rollout earlier BPC decisions remain in history but require fresh review. Bills without a selected tariff keep their earlier review format. Before rollback, pause approval writes and preserve the decision history. Require fresh reviews or retain the new checks so legacy decisions cannot silently regain effect.
+
+**A3.** Explicit estimates and special terms now travel with imported evidence. Check conflicting readings and ambiguous service dates against the original. Missing information still needs confirmation. All 32 worksheet rows and 96 amount comparisons passed. The January and February 2027 checks keep unsupported rates out of totals. Ten local test files, ten static pages and the worksheet comparison passed. The dependency audit reported zero findings. Storage replay used memory only. No disposable ledger was supplied.
+
 ## A3 · BPC January boundary · 20 December 2026
 
 **Decision.** Keep the register and its review cutoff unchanged. No approved replacement for January was identified in the public material checked. The August 2026 [BPC sheet](https://www.bpc.bw/wp-content/uploads/2026/07/BPC-TARIFF-2026-scaled.jpg) was reopened and compared visually with the A2 values. The signed BERA notice linked below changes the measurement unit and window. The published prices already reflect the increase. The [BERA listings](https://www.bera.co.bw/electricity.php) include an application for April 2027. Do not treat an application as an award. No customer agreement or written exception for the transition was available. Check again at the service date. The review cutoff is internal.

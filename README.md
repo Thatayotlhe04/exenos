@@ -2,6 +2,8 @@
 
 The 9.1.0 candidate adds a dated BPC reference register and the EVAL regression checks to the v9 electricity workspace. Use fictional figures or authorised, redacted records. The seven fictional hotel statements are available from **Log in → Open hotel workspace**. Each browser session has an isolated store with an eight-hour expiry. Document import requires a separate private workspace. Choose Create private test workspace on the login page, then set a password in the new workspace to retain it beyond logout or eight hours. The ID is randomly generated. Sharing a URL does not share a session. Anyone who controls the same unlocked browser profile can use its active session.
 
+See the [invoice model decision](INVOICE-MODELS.md) for the limits of generated tests, label reuse and independent evaluation. No teacher model or customer training is enabled.
+
 ## Running the checks
 
 See VALIDATION.md for the reference run, its limits and the release checklist. The tests use generated inputs and fixed transcriptions. Never place customer files or secrets in the checkout.
@@ -41,7 +43,7 @@ The [dated register](lib/bpc-register.mjs) contains the four supported classes i
 
 In the workspace, select the BPC class and open **Service dates and exceptions**. Check the printed period and flag any estimated demand or special contract. PRISM recognises labelled ISO dates such as `Service start`, `Service end` and the text line `Service period 2027-01-01 to 2027-01-31`. Dates in other formats can require manual review. A January 2027 report checks the evidence from July through December against the previous requirements. A July kW value cannot stand in for kVA. February moves the window to August through January. Both months withhold tariff totals pending review. The supplied balance and charge arithmetic remain available.
 
-Structured BPC rows may include inclusive `serviceStart` and `serviceEnd` dates in YYYY-MM-DD format, and boolean `specialTerms` and `estimatedDemand` flags. A partial month, another billing month or special terms suppress the tariff comparison. Estimated peaks cannot establish demand. Incomplete or invalid dates reject the row. The browser still supplies a month by default. Its absence of actual service dates is labelled as an assumption. Confirm class, reading type and contract terms against the originals.
+Structured BPC rows may include inclusive `serviceStart` and `serviceEnd` dates in YYYY-MM-DD format, and boolean `specialTerms` and `estimatedDemand` flags. A partial month, another billing month or special terms suppress the tariff comparison. Estimated peaks cannot establish demand. Incomplete or invalid dates reject the row. The browser still supplies a month by default. Its absence of actual service dates is labelled as an assumption. PRISM accepts explicit “Estimated demand” and “Special terms” flags in text or spreadsheet columns. Use yes/no, true/false or 1/0. “Demand reading type” also accepts measured, actual or estimated. Conflicts require a decision. Unspecified flags do not confirm the contract. Check the original before accepting any inferred dates or terms.
 
 Select the contract class explicitly (small, medium, large or mining). Treat TOU 8 as ambiguous. PRISM can suggest the same prior class on a stable meter when there is no conflict. Meter identifiers in recognised meter fields become workspace-specific hashed aliases locally. They are pseudonymous. Check labels, including invoice references, for sensitive data.
 

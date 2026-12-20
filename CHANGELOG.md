@@ -2,6 +2,9 @@
 
 ## 9.1.0 · Evaluation and tariff register candidate · 20 December 2026
 
+- Cross both invoice outcomes with seven scan conditions on two generated layouts. Keep the old benchmark intact. Add an offline check of invoice permissions and split integrity.
+- Bind BPC reviews to the rate edition, source and prior evidence. Earlier BPC approvals require fresh review on rollout. Existing decision history is retained.
+- Recognise explicit demand estimates and special terms in text and sheets. Flag conflicting evidence across reader passes and ambiguous service ranges.
 - Freeze reader assets, dependencies and expected answers. Compare each draft and report to its source identity, expected fields, financial result and review status.
 - Reject lost records, incorrect routing, mixed invoices and changes to discrepancy amounts. Report coverage separately for digital documents and scans.
 - Run the full portfolio during production builds. Keep storage writes separate and block inconclusive dependency audits.
