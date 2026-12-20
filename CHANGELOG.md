@@ -6,6 +6,8 @@
 - Reject lost records, incorrect routing, mixed invoices and changes to discrepancy amounts. Report coverage separately for digital documents and scans.
 - Run the full portfolio during production builds. Keep storage writes separate and block inconclusive dependency audits.
 - Use one date and class selection for both the BPC charge and supporting history. Show the reference version, review cutoff and service-period assumption in reports. Keep unsupported months and special contracts out of reference totals.
+- Show the January and February 2027 evidence gaps by month, including July 2026 kW readings. Do not extend tariff coverage. Separate checks against supplied figures from the BPC comparison. A changed July peak can reopen a January review.
+- Read explicitly labelled ISO service dates, show their source lines where available and allow dates, special terms and estimates in the workspace.
 - Support optional service dates and flags for special terms and estimated demand in structured BPC inputs. Unsupported comparisons can change prior findings and reopen affected reviews. No change to prices, subscription terms, database schema or automatic approval policy. See VALIDATION.md before promotion.
 
 ## 9.0.0 · 17 December 2026
