@@ -2,6 +2,8 @@
 
 ## 9.1.0 · Evaluation and tariff register candidate · 20 December 2026
 
+- Consolidate account, organisation, team security, billing and data controls under Settings. Keep IDs stable and preserve attribution when members leave.
+- Require current passwords for sensitive changes and report exports. Rotate sessions and recovery on password change. Save email challenges before sending and require the initiating session to confirm.
 - Prefer service evidence over issue dates. Route ambiguous months to review and keep issue dates out of tariff suggestions.
 - Add billing-month regression checks and require statement families and verified dates for offline invoice splits.
 - Cross both invoice outcomes with seven scan conditions on two generated layouts. Keep the old benchmark intact. Add an offline check of invoice permissions and split integrity.

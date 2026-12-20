@@ -1,5 +1,17 @@
 # EXENOS · Internal evaluation record
 
+## B1 · Workspace settings · 20 December 2026
+
+**Scope.** Parent `4438ce6`. The owner can rename the organisation, invite and remove members, access invoice requests and export shared report data. Members can change their own labels and credentials, revoke other sessions and leave while preserving shared work. The sole owner must retain access until a separate transfer or closure process exists.
+
+**Reproduction.** Run `node --test tests/*.test.mjs`, `python3 tests/site.py` and `python3 tests/worksheet.py | cmp - tests/worksheet.json`. All 11 test files passed locally, ten pages passed the static checks and the independent worksheet matched. The build includes `tests/settings.test.mjs`. It exercises the real request handler with independent sessions, in-memory compare-and-swap storage and a simulated email service. It checks stale writes, stable IDs, owner permissions, failure before cookie rotation, credential invalidation, verification in the initiating session, failed delivery, address replacement, single-use reset, member departure and the content of the JSON export.
+
+**Browser.** A local disposable owner opened all five sections, saved a name, triggered the password mismatch error, changed passwords, saw the replacement code prompt and reloaded successfully with the saved name. The billing dialog opened from Settings. Team & security was also checked at 375 × 750. The local harness simulated the secure cookie exchange. It did not exercise production cookies, remote delivery, live storage or payments.
+
+**Build.** Isolated preview `dpl_M3meT1c2YTyKrUB1z7HDC8DQ1S7C` passed on Node 26.15.1. All 750 fields matched on 50 generated scans and all eight planted discrepancies were caught. All scans required review. The dependency audit reported zero findings. This checks regressions only. It cannot establish real invoice accuracy or production security.
+
+**Rollout.** Leave production on the existing deployment pending independent review and a disposable HTTPS workspace test with isolated ledger credentials. No database schema migration. Serve the API and browser files together. Drop pending email challenges before reverting to a version without session binding. Preserve current credential hashes, revoked identities and decisions during rollback. Never restore an older credential snapshot over a more recent password reset. Previously displayed or downloaded records cannot be recalled by signing out other devices.
+
 ## Billing month and dated invoice comparisons · 20 December 2026
 
 **Observation.** A January issue date could displace the December service month even with perfect input text. The browser also accepted impossible dates. The new parser distinguishes these fields. It keeps an issue date alone as a suggestion requiring review. A range crossing months needs review. Ambiguous day and month order requires confirmation. Previously saved records are unchanged.
