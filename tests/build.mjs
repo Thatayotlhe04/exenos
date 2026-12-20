@@ -37,7 +37,7 @@ for(const f of readerFiles)assert.equal(hash(dest+f),baseline.readerAssets[f],f)
 console.log('EVAL pins verified',readerFiles.length,'assets, answers and lock')
 for(const file of readdirSync('public').filter(f=>/\.m?js$/.test(f)))
  execFileSync(process.execPath,['--check','public/'+file],options)
-for(const test of ['eval','reader','public-bill','engine','tariffs','startup','api','portfolio','billing'])
+for(const test of ['eval','reader','public-bill','engine','tariffs','january','startup','api','portfolio','billing'])
  run('tests/'+test+'.test.mjs')
 run('tests/parsejudge.mjs',...(full?['--portfolio']:[]))
 // Separate networked step. Never give registry commands workspace credentials.
