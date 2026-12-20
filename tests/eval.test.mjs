@@ -90,13 +90,16 @@ const inventory=['train','train','development'].map((partition,i)=>({
 }))
 const permissions=new Map(inventory.map(r=>[r.rights,{
  ...r,active:true,[r.partition]:true,
- reviewer:token(80),checker:token(81)
+ reviewer:token(80),checker:token(81),statementFamily:r.invoice,
+ serviceStart:r.partition==='train'?'2026-06-01':'2026-08-01',
+ serviceEnd:r.partition==='train'?'2026-06-30':'2026-08-31',
+ availableOn:r.partition==='train'?'2026-07-31':'2026-09-04'
 }]))
-assert.deepEqual(inspectInvoices(inventory,permissions),{train:2,development:1,unseenLayoutDocuments:1})
+assert.deepEqual(inspectInvoices(inventory,permissions,'2026-07-31'),{train:2,development:1,unseenLayoutDocuments:1})
 function deny(mutate){
  const [rows,rights]=structuredClone([inventory,permissions])
  mutate(rows[2],rights.get(rows[2].rights),rows)
- assert.throws(()=>inspectInvoices(rows,rights),/Invoice manifest rejected/)
+ assert.throws(()=>inspectInvoices(rows,rights,'2026-07-31'),/Invoice manifest rejected/)
 }
 for(const k of ['source','invoice','meter','organisation'])deny((r,a,rows)=>{a[k]=r[k]=rows[1][k]})
 deny((r,a)=>{r.origin=a.origin='render';r.label=a.label='generator'})
@@ -108,5 +111,20 @@ deny((r,a)=>a.development=false)
 deny((r,a)=>a.checker=a.reviewer)
 deny((r,a,rows)=>rows[1].label='teacher')
 deny((r,a,rows)=>rows[1].partition='development')
-assert.throws(()=>inspectInvoices(inventory,new Map()),/source rights/)
-console.log('Invoice metadata rejected 14 overlap, rights and label violations')
+assert.throws(()=>inspectInvoices(inventory,new Map(),'2026-07-31'),/source rights/)
+deny((r,a)=>a.statementFamily=inventory[1].invoice)
+deny((r,a)=>delete a.statementFamily)
+deny((r,a)=>a.serviceStart='2026-07-31')
+deny((r,a)=>a.serviceStart='2026-08-32')
+deny((r,a)=>a.serviceEnd='2026-08-00')
+deny((r,a)=>a.availableOn='2026-08-30')
+deny((r,a)=>a.serviceEnd='2026-02-29')
+assert.throws(()=>inspectInvoices(inventory,permissions),/invoice cutoff/)
+assert.throws(()=>inspectInvoices(inventory,permissions,'2026-07-30'),/chronology/)
+assert.throws(()=>inspectInvoices(inventory,permissions,'2026-02-29'),/invoice cutoff/)
+const late=structuredClone(permissions)
+late.get(inventory[1].rights).availableOn='2026-08-01'
+assert.throws(()=>inspectInvoices(inventory,late,'2026-07-31'),/chronology/)
+assert.deepEqual(inspectInvoices([...inventory].reverse(),permissions,'2026-07-31'),
+ {train:2,development:1,unseenLayoutDocuments:1})
+console.log('Invoice permissions, statement families, dated splits and label restrictions passed')

@@ -3,7 +3,12 @@
 const token=s=>typeof s==='string'&&/^[a-f0-9]{64}$/.test(s)
 const fields=['invoice','source','organisation','meter','layout','origin','partition','label','rights']
 const requireValid=(ok,reason)=>{if(!ok)throw Error('Invoice manifest rejected: '+reason)}
-export function inspectInvoices(rows,permissions){
+// Dates come from the custodian, never from the reader under evaluation.
+// availableOn is the latest availability of the original, derivative and label.
+const date=s=>typeof s==='string'&&/^(?:19|20)\d{2}-\d{2}-\d{2}$/.test(s)&&
+ Number.isFinite(Date.parse(s))&&new Date(s).toISOString().slice(0,10)===s
+export function inspectInvoices(rows,permissions,cutoff){
+ requireValid(date(cutoff),'invoice cutoff')
  requireValid(Array.isArray(rows)&&rows.length&&permissions instanceof Map,'missing inventory')
  const sets={train:0,development:0},partitions=new Map(),seen=new Set()
  for(const r of rows){
@@ -23,6 +28,14 @@ export function inspectInvoices(rows,permissions){
   const rights=permissions.get(r.rights)
   requireValid(rights?.active===true&&rights[r.partition]===true&&
    ['source','origin','invoice','organisation','meter','layout','label'].every(k=>rights[k]===r[k]),'source rights')
+  requireValid(token(rights.statementFamily),'statement family')
+  const family='family|'+rights.statementFamily
+  requireValid(!partitions.has(family)||partitions.get(family)===r.partition,'statement family overlap')
+  partitions.set(family,r.partition)
+  const {serviceStart,serviceEnd,availableOn}=rights
+  requireValid(date(serviceStart)&&date(serviceEnd)&&date(availableOn)&&
+   serviceStart<=serviceEnd&&serviceEnd<=availableOn,'invoice dates')
+  requireValid(training?availableOn<=cutoff:serviceStart>cutoff,'chronology')
   if(r.origin==='render'){
    requireValid(training&&r.label==='generator','generated material in evaluation')
   }else{
