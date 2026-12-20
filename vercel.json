@@ -54,5 +54,6 @@
     }
   ],
   "outputDirectory": "public",
-  "buildCommand": "npm run build"
+  "buildCommand": "npm run build",
+  "installCommand": "npm ci --ignore-scripts --no-audit"
 }

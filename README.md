@@ -1,16 +1,18 @@
 # EXENOS · Enterprise expenditure intelligence
 
-Version 9 is an electricity invoice pilot. Use fictional figures or authorised, redacted records. The seven fictional hotel statements are available from **Log in → Open hotel workspace**. Each browser session has an isolated store with an eight-hour expiry. Document import requires a separate private workspace. Choose Create private test workspace on the login page, then set a password in the new workspace to retain it beyond logout or eight hours. The ID is randomly generated. Sharing a URL does not share a session. Anyone who controls the same unlocked browser profile can use its active session.
+The 9.1.0 evaluation update keeps the v9 electricity workspace and customer workflow unchanged. Use fictional figures or authorised, redacted records. The seven fictional hotel statements are available from **Log in → Open hotel workspace**. Each browser session has an isolated store with an eight-hour expiry. Document import requires a separate private workspace. Choose Create private test workspace on the login page, then set a password in the new workspace to retain it beyond logout or eight hours. The ID is randomly generated. Sharing a URL does not share a session. Anyone who controls the same unlocked browser profile can use its active session.
 
 ## Running the checks
 
-Run `npm run parsejudge -- --portfolio` to check 50 degraded images. See VALIDATION.md for scope.
+See VALIDATION.md for the reference run, its limits and the release checklist. The tests use generated inputs and fixed transcriptions. Never place customer files or secrets in the checkout.
 
-Use Node 26 and npm install for build dependencies. The server has no third-party runtime packages. The build copies PDF.js, Tesseract.js, its LSTM WebAssembly cores and English model to public/readers on the application origin. WebAssembly is limited to the OCR worker. Its CSP restricts network and script sources to the production origin’s /readers/ path. Update that origin explicitly if moving hosts. Build outside the source checkout or ignore generated assets. Never deploy a static copy without the API. Check the dependency audit before promotion.
+Use Node 26 and `npm ci --ignore-scripts --no-audit` in a clean checkout with development dependencies included. The server has no third-party runtime packages. The build copies PDF.js, Tesseract.js, its LSTM WebAssembly cores and English model to public/readers on the application origin. WebAssembly is limited to the OCR worker. Its CSP restricts network and script sources to the production origin’s /readers/ path. Update that origin explicitly if moving hosts. Build outside the source checkout or ignore generated assets. Never deploy a static copy without the API. Check the dependency audit before promotion.
 
 - `npm test` runs offline tests for the parser, calculator, reference checks, authentication, account isolation, review workflow and ciphertext integrity.
 - `python3 tests/site.py` checks page links, forms, layout IDs and obsolete controls.
-- `npm run build` additionally runs the workspace API against an explicitly configured Supabase project. Tests use a random namespace and short-lived encrypted fixtures. Builds fail on missing configuration or failed checks. Keep deployment credentials away from untrusted branches and pull requests.
+- `npm run test:judge` checks EVAL against deliberately broken answers. `npm run test:access` runs in-memory API, authentication and access tests.
+- `npm run build` checks file pins, copies reader assets, runs offline controls and eight OCR images, then queries the registry for dependency findings. `npm run test:release` and production builds also require the 50-image control. A missing or unusable audit blocks the build.
+- `npm run test:storage` is a separate integration check. Run only in a disposable environment with `TEST_LEDGER_STORE` shaped as described below for `LEDGER_STORE`. Never copy production values. The check writes records. It refuses a Vercel environment or an existing `LEDGER_STORE`. A trusted operator must verify the target before running and destroy the test store afterwards.
 - Vercel serves only `public/` as static content and runs `api/workspace.js` in Dublin. Use separate databases and secrets per environment. Local HTTP does not support the production origin checks and secure session cookie. Use HTTPS for browser integration testing.
 
 ## PRISM

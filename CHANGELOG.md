@@ -1,5 +1,12 @@
 # Release notes
 
+## 9.1.0 · Evaluation candidate · 20 December 2026
+
+- Freeze reader assets, dependencies and expected answers. Compare each draft and report to its source identity, expected fields, financial result and review status.
+- Reject lost records, incorrect routing, mixed invoices and changes to discrepancy amounts. Report coverage separately for digital documents and scans.
+- Run the full portfolio during production builds. Keep storage writes separate and block inconclusive dependency audits.
+- No change to customer code, billing, stored data, supported tariffs or automatic approvals. See VALIDATION.md for limits and outstanding checks.
+
 ## 9.0.0 · 17 December 2026
 
 - Review the first file while later files continue. Inspect the original printed line and move to the next exception. OCR drafts still require human confirmation.
