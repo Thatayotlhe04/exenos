@@ -4,7 +4,7 @@
 <link rel="icon" href="/mark.svg"><link rel="stylesheet" href="/site.css"><link rel="stylesheet" href="/desk.css">
 <script type="module" src="/workspace.js"></script><script defer src="/cookies.js"></script></head><body class="private">
 <header><div class="mast"><a class="brand" href="/" aria-label="EXENOS home"><img src="/mark.svg" alt="">EXENOS</a>
-<div class="account"><button id="billingBtn" hidden>Billing</button><button id="accessBtn" hidden>Team &amp; security</button><a href="/guide" target="_blank" rel="noopener">Guide ↗</a><a href="/pricing">Plans</a><button id="exit">Log out</button></div></div></header>
+<div class="account"><button id="settingsBtn" hidden aria-haspopup="dialog">Settings</button><a href="/guide" target="_blank" rel="noopener">Guide ↗</a><a href="/pricing">Plans</a><button id="exit">Log out</button></div></div></header>
 <main class="wrap console">
 <p id="loader" role="status">Opening workspace…</p>
 <section id="desk" hidden>
@@ -42,17 +42,28 @@
 <section id="drafts" hidden><div id="queue"></div><div id="pages"></div><div id="fields"></div><button type="button" id="cancelBatch">Choose different files</button></section>
 <p role="alert" tabindex="-1" hidden id="error"></p><button class="btn solid" type="submit" id="save" hidden>Check and save</button></form></dialog>
 <dialog id="result" aria-labelledby="ref"><div class="line"><h2 id="ref"></h2><button data-close aria-label="Close">×</button></div>
-<div id="details"></div><p id="reportError" role="alert" hidden></p><div class="line"><button id="review"></button><button id="approve">Approve</button><button id="query">Download enquiry</button><button id="print" class="btn solid">Print / Save PDF</button><button id="source">Download file</button><button id="remove">Delete</button></div></dialog><dialog id="access"><div class="line"><h2>Team &amp; security</h2><button data-close aria-label="Close">×</button></div>
-<p id="identity"></p><div id="people"></div>
-<form method="post" action="/api/workspace" id="manage">
-<label>Action<select name="action" id="operation"></select></label>
-<fieldset id="memberFields"><label>Member ID<input name="member" maxlength="40" autocomplete="off"></label>
-<label id="roleField">Role<select name="role"><option value="clerk">Clerk · import bills</option><option value="reviewer">Reviewer · check differences</option><option value="manager">Manager · approve reviews</option></select></label></fieldset>
-<label id="emailField">Recovery email<input name="email" type="email"></label><label id="verifyField">Verification code<input name="code" autocomplete="one-time-code"></label>
-<label id="passField">Confirm your password<input type="password" name="password" autocomplete="current-password"></label>
-<p role="alert" tabindex="-1" hidden></p><button type="submit" class="btn solid">Continue</button></form>
-<p id="accessInfo">Each member uses a separate ID. Removing a member ends access on all their devices.</p></dialog>
-<dialog id="keyBox"><h2 id="keyTitle"></h2><p id="keyHelp"></p><label>Single-use code<input id="keyText" readonly></label><button class="btn solid" data-close>Done</button></dialog><dialog id="billingBox" aria-labelledby="billingTitle">
+<div id="details"></div><p id="reportError" role="alert" hidden></p><div class="line"><button id="review"></button><button id="approve">Approve</button><button id="query">Download enquiry</button><button id="print" class="btn solid">Print / Save PDF</button><button id="source">Download file</button><button id="remove">Delete</button></div></dialog><dialog id="settings" aria-labelledby="settingsTitle">
+<div class="settingsTop"><h2 id="settingsTitle">Settings</h2><button data-close aria-label="Close settings">×</button></div>
+<div class="settingsLayout">
+<nav aria-label="Workspace settings" id="settingsNav">
+<button data-panel="account"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="4"/><path d="M4 21v-2a6 6 0 016-6h4a6 6 0 016 6v2"/></svg>Account</button>
+<button data-panel="organisation"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 21h20M5 21V3h10v18m0-13h5v13M9 7h2m-2 4h2m-2 4h2"/></svg>Organisation</button>
+<button data-panel="security"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22C5 19 4 15 4 10V5l8-3 8 3v5q0 8-8 12ZM9 12l2 2 4-5"/></svg>Team &amp; security</button>
+<button data-panel="billing"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20M6 15h4"/></svg>Billing</button>
+<button data-panel="data"><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v12a8 3 0 0016 0V6M4 12a8 3 0 0016 0"/></svg>Data controls</button>
+</nav>
+<section aria-labelledby="panelTitle" id="settingsPanel">
+<h3 tabindex="-1" id="panelTitle"></h3>
+<p role="status" id="settingsStatus" hidden></p>
+<div id="settingRows"></div>
+<form method="post" action="/api/workspace" id="settingForm" hidden>
+<h4 id="formTitle"></h4><p id="formHelp"></p>
+<div id="settingFields"></div>
+<p role="alert" tabindex="-1" hidden></p>
+<div class="settingActions"><button class="btn solid" type="submit">Save changes</button><button type="button" id="cancelEdit">Cancel</button></div>
+</form>
+</section></div></dialog>
+<dialog id="keyBox" aria-labelledby="keyTitle"><h2 id="keyTitle"></h2><p id="keyHelp"></p><label>Single-use code<input id="keyText" readonly></label><button class="btn solid" data-close>Done</button></dialog><dialog id="billingBox" aria-labelledby="billingTitle">
 <button id="closeBill" aria-label="Close billing" class="close">×</button>
 <h2 id="billingTitle">Workspace billing</h2>
 <p id="usageLine"></p><p id="periodLine"></p>

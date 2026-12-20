@@ -1,3 +1,4 @@
+import {settings} from './settings.mjs'
 import {preflight} from './preflight.mjs'
 import {blockers,concerns,prepare} from './batch.mjs'
 import {dashboard} from './dashboard.mjs'
@@ -27,10 +28,9 @@ function $(id){return document.getElementById(id)}
 const message=(node,text)=>{node.textContent=text;node.hidden=!text}
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
 const money=n=>new Intl.NumberFormat('en-BW',{style:'currency',currency:'BWP',currencyDisplay:'code'}).format(n/100)
-const resultSession=a=>!['invite','revoke','recovery','bindEmail'].includes(a)
 async function request(action,data={}){
  const r=await fetch('/api/workspace',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json','X-Exenos':'workspace'},body:JSON.stringify({...data,action,guard:state?.guard})})
- if(r.status===401&&$('desk')&&resultSession(action)){location.replace('/login'+planQuery());throw Error('Sign in again.')}
+ if(r.status===401&&$('desk')){location.replace('/login'+planQuery());throw Error('Sign in again.')}
  const result=await r.json().catch(()=>({error:'Service unavailable. Try again shortly.'}))
  if(!r.ok||result.error)throw Error(result.error||'Unable to save. Check the fields and try again.')
  return result
@@ -95,8 +95,7 @@ function row(name,value){return '<div class="pair"><span>'+name+'</span><b>'+val
 function paint(s){
  const {recovery,invite,...data}=s
  state=data
- $('billingBtn').hidden=!s.billingRef
- $('accessBtn').hidden=s.provisional||s.sample
+ $('settingsBtn').hidden=s.provisional||s.sample
  if(invite||recovery){
   $('keyTitle').textContent=invite?'Team invitation':'Save this recovery code'
   $('keyHelp').textContent=invite?'Give this code, the workspace and member IDs to the intended teammate over a secure channel. It expires in 24 hours. Choose Join a team on the login page.':'Keep this code in a password manager. It works once and replaces your old code.'
@@ -107,7 +106,7 @@ function paint(s){
  }
   clearTimeout(paint.timeout)
  paint.timeout=setTimeout(()=>location.replace('/login'+planQuery()),Math.max(1,s.expiry-Date.now()))
- $('who').textContent=s.name+(s.sample?'':' / '+s.actor+' · '+s.role)
+ $('who').textContent=(s.organisation||s.name)+(s.sample?'':' / '+(s.displayName||s.actor)+' · '+s.role)
  $('membership').textContent=s.plan==='Standard'?'Trial · '+s.remaining+' imports left'+(s.trialEnd?' · Ends '+new Date(s.trialEnd).toLocaleDateString('en-GB'):' · 14 days from first import'):s.plan+' · '+s.records.length+' of '+s.limit+' saved'
  if(s.quota)$('membership').textContent+=' · '+s.used+' of '+s.quota+' imports'
  $('provision').hidden=!s.provisional
@@ -246,29 +245,9 @@ if($('personal'))$('personal').onclick=async e=>{
  finally{b.disabled=false}
 }
 if(target){
- $('accessBtn').onclick=()=>{
-  $('identity').textContent=state.name+' / '+state.actor+' · '+state.role+(state.canRecover?' · Recovery code issued':' · Generate a recovery code now')+(state.emailVerified?' · Email verified':'')
-  $('people').innerHTML=(state.team||[]).map(p=>row(esc(p.id),esc(p.role+' · '+p.status))).join('')
-  $('operation').innerHTML='<option value="recovery">Replace my recovery code</option>'+(state.role==='owner'?'<option value="invite">Invite a member</option><option value="revoke">Remove a member</option>':'')+(state.mailEnabled?'<option value="bindEmail">Add recovery email</option><option value="verifyEmail">Verify email code</option>':'')
-  $('operation').onchange()
-  $('access').showModal()
- }
- $('operation').onchange=()=>{
-  const op=$('operation').value
-  for(const [id,visible] of Object.entries({memberFields:['invite','revoke'].includes(op),roleField:op==='invite',emailField:op==='bindEmail',verifyField:op==='verifyEmail',passField:op!=='verifyEmail'})){
-   $(id).hidden=!visible
-   $(id).querySelectorAll('input,select').forEach(i=>{i.disabled=!visible;i.required=visible})
-  }
- }
- $('access').onclose=()=>$('manage').reset()
- busy($('manage'),async data=>{
-  const payload=Object.fromEntries(data)
-  if(payload.action==='revoke'&&!confirm('Permanently remove '+payload.member+' and revoke their sessions?'))return
-  const response=await request(payload.action,payload)
-  $('access').close();paint(response)
-  if(payload.action==='bindEmail')message($('deskError'),'Check your email, then choose Verify email code under Team & security.')
- })
- 
+ const openSettings=settings({$,request,paint,state:()=>state,billing:openBilling,changed:()=>channel?.postMessage('changed'),
+  left:()=>{lock();channel?.postMessage('changed');location.replace('/login')}})
+ $('settingsBtn').onclick=()=>openSettings('account')
  const modal=$('inputDialog'),form=$('intake'),file=$('file'),fields=$('fields')
  let drafts=[],index=0,controller,started=0,reading=false,preview
  function hideEvidence(){
@@ -522,7 +501,7 @@ if(target){
   paint(s);modal.close()
   if(items.length===1)report(s.records[0])
  })
- $('billingBtn').onclick=()=>{
+ function openBilling(){
   if(!state.billingRef)return
   const plan=$('package'),packs=$('packCount')
   const selected=new URLSearchParams(location.search).get('plan')
@@ -551,7 +530,7 @@ if(target){
   paint(s)
   const choice=new URLSearchParams(location.search).get('plan')
   if(['Growth','Enterprise'].includes(choice)){
-   if(s.billingRef)$('billingBtn').click()
+   if(s.billingRef)openSettings('billing',true)
    else message($('deskError'),'Billing is available to the owner after the workspace has a password.')
   }
  }).catch(e=>message($('loader'),e.message))
