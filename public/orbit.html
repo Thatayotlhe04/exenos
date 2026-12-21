@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'none'; img-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>ORBIT Studio · EXENOS DeepScience</title>
+<link rel="icon" href="/mark.svg">
+<link rel="stylesheet" href="orbit.css">
+<script defer src="orbit-records.js"></script>
+<script defer src="orbit.js"></script>
+</head>
+<body>
+<div id="layout">
+<aside id="rail" aria-label="Research navigation">
+  <div class="brand"><svg viewBox="0 0 40 40" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.7" transform="rotate(-35 20 20)"><circle cx="20" cy="20" r="13"/><ellipse cx="20" cy="20" rx="21" ry="6"/><circle cx="32" cy="15" r="2.8" fill="currentColor"/></g></svg><b>ORBIT</b><button class="icon narrow" data-icon="close" aria-label="Close navigation" data-drawer="rail"></button></div>
+  <nav id="views" aria-label="View">
+    <button data-view="studio" data-icon="plot">Studio</button>
+    <button data-view="table" data-icon="table">Method table</button>
+    <button data-view="sources" data-icon="file">Study notes</button>
+  </nav>
+  <div class="kicker">Studies</div>
+  <nav id="studies" aria-label="Study">
+    <button data-study="0" data-icon="wave">Cable mechanics</button>
+    <button data-study="1" data-icon="spatial">Hand motion</button>
+    <button data-study="2" data-icon="circuit">Racing circuits</button>
+    <button data-study="3" data-icon="cube">Synthetic chains</button>
+  </nav>
+  <div class="kicker">Recent questions</div>
+  <div id="recent"><small>Questions stay in this tab.</small></div>
+  <div class="bottom"><a class="enterprise" href="/workspace" data-icon="external">Enterprise workspace</a>
+  <a class="home" href="/"><svg viewBox="0 0 40 40" aria-hidden="true"><path fill="currentColor" d="M2 12 12 2H40L30 12Z M2 25 12 15H35L25 25Z M2 38 12 28H40L30 38Z"/></svg>EXENOS <span>DeepScience</span></a></div>
+</aside>
+<section id="center">
+  <header>
+    <button class="icon" id="toggleNav" data-drawer="rail" data-icon="nav" aria-label="Toggle navigation" aria-controls="rail"></button>
+    <span class="crumb">DeepScience</span><span class="slash">/</span><b id="current">Studio</b>
+    <div class="actions"><span class="tag"><i></i> Archive</span>
+      <button id="export" data-icon="download" title="Export CSV" aria-label="Export CSV"><span>Export CSV</span></button>
+      <button class="icon" id="toggleSettings" data-icon="tune" data-drawer="inspector" aria-label="Toggle inspector" aria-controls="inspector"></button>
+    </div>
+  </header>
+  <main id="content" tabindex="-1">
+    <div class="measure">
+      <div class="subhead" id="edition"></div>
+      <h1 id="heading"></h1>
+      <p id="summary"></p>
+      <div id="stats"></div>
+      <div id="surface"></div>
+    </div>
+  </main>
+  <div id="dock">
+    <div class="measure">
+      <section id="response" hidden aria-label="Archive answer">
+        <button id="dismiss" data-icon="close" class="icon" aria-label="Dismiss answer"></button>
+        <div id="reply" role="status"></div>
+      </section>
+      <div id="hints"></div>
+      <div class="prompt">
+        <span data-icon="orbit"></span>
+        <input id="question" type="text" maxlength="180" aria-label="Ask about recorded results" placeholder="Ask about the recorded results…" autocomplete="off" spellcheck="false">
+        <button id="ask" data-icon="send" aria-label="Ask ORBIT" disabled></button>
+      </div>
+      <div class="disclaimer">Local queries on published results · No live inference</div>
+    </div>
+  </div>
+</section>
+<aside id="inspector" aria-label="Study inspector">
+  <div class="panelTop">Inspector<button class="icon" data-drawer="inspector" data-icon="close" aria-label="Close inspector"></button></div>
+  <div class="controls">
+    <div class="model"><div class="glyph" data-icon="orbit"></div><div><b id="modelName"></b><small id="parameters"></small></div></div>
+    <div class="field"><span id="splitLabel">Evaluation split</span>
+      <div id="splits" role="group" aria-labelledby="splitLabel">
+        <button data-split="0">Validation</button><button data-split="1">Held out</button><button data-split="2">Stress</button>
+      </div>
+      <small id="population"></small></div>
+    <label class="field" for="method">Method<select id="method"></select></label>
+    <div id="filters"></div>
+    <div id="detail"></div>
+    <div class="source"><div class="kicker">Provenance</div><a id="audit" data-icon="external" rel="noopener noreferrer" target="_blank">Open study audit</a><small id="revision"></small></div>
+    <button id="reset" data-icon="reset">Reset view</button>
+  </div>
+</aside>
+<button id="shade" aria-label="Close side panel" hidden></button>
+</div>
+<noscript>Enable JavaScript to explore these local records.</noscript>
+</body></html>

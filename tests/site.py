@@ -18,7 +18,9 @@ class Parser(HTMLParser):
         for key in ('src','href'):
             if key in attrs: self.links.append(attrs[key])
 pages={f.stem:Parser(f) for f in root.glob('*.html')}
-assert len(pages)==10
+assert len(pages)==11 and 'orbit' in pages
+assert '/orbit' in pages['index'].links and '/orbit' in pages['workspace'].links
+assert '/workspace' in pages['orbit'].links
 for name, page in pages.items():
     for link in page.links:
         u=urlsplit(link)
@@ -33,7 +35,7 @@ for name, page in pages.items():
 for css in root.glob('*.css'):
     s=css.read_text()
     assert s.count('{')==s.count('}'),css.name
-print('Validated ten pages, links, IDs, stylesheets and obsolete UI removal.')
+print('Validated eleven pages, links, IDs, stylesheets and obsolete UI removal.')
 import json
 config=json.loads((root.parent/'vercel.json').read_text())
 policy={item['source']:h['value'] for item in config['headers'] for h in item['headers'] if h['key']=='Content-Security-Policy'}
