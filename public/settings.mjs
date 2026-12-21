@@ -1,9 +1,10 @@
+import {readLabels,monthCSV,download} from './month.mjs'
 // Keep credentials, one-time codes and unsaved edits out of the dashboard state.
 export function settings({$,request,paint,state,billing,changed,left}){
  const modal=$('settings'),nav=$('settingsNav'),rows=$('settingRows'),form=$('settingForm')
  const fields=$('settingFields'),status=$('settingsStatus'),title=$('panelTitle')
  const panels={account:'Account',organisation:'Organisation',security:'Team & security',billing:'Billing',data:'Data controls'}
- let panel,action,previous,pending=false,origin
+ let panel,action,previous,pending=false,origin,registerRevision
  function node(tag,text,parent){
   const n=document.createElement(tag)
   n.textContent=text
@@ -74,6 +75,12 @@ export function settings({$,request,paint,state,billing,changed,left}){
    else if(s.plan==='Standard')item('Trial period','14 days from the first import.')
    item('Invoices and quotes',s.billingRef?'Review the monthly price and prepare a request. No automatic charges.':owner?'Billing requests are unavailable right now.':'Your workspace owner manages invoices and plan changes.',s.billingRef?'View options':null,billing)
   }else{
+   if(owner){
+    const versions=s.supplyRegisters||[],latest=versions.at(-1)
+    item('Expected supplies',latest?'Last saved · '+latest.ids.length+' supplies from '+latest.period+' · Revision '+latest.revision:
+     'Add the site IDs you expect to receive each month, including locations with no bills yet.',latest?'Edit register':'Add register',()=>edit('registerSupplies'))
+    if(latest)item('Monthly reconciliation','Check missing bills and unmatched supplies. Export a spreadsheet and supporting evidence.','Check month',()=>edit('exportMonth'))
+   }
    item('Saved reports',s.records.length+' records. '+(owner?'Download report data as JSON. Keep the download private. Originals are excluded.':'Contact the owner for a workspace export.'),owner?'Export reports':null,()=>edit('exportReports'))
    item('Document privacy','Originals you import stay on this device. Review the privacy policy for retention and legacy uploads.')
    node('a','Privacy policy',rows).href='/privacy'
@@ -106,6 +113,8 @@ export function settings({$,request,paint,state,billing,changed,left}){
    leave:['Leave this workspace?','You will lose access on all devices. Your member ID cannot be reused. Type '+s.name+' to continue.','Leave workspace'],
    bindEmail:['Recovery email','Your current address stays in place until you verify the new one.','Send code'],
    verifyEmail:['Verify email','The one-time code expires in 15 minutes.','Verify address'],
+   registerSupplies:['Expected supplies','Enter the complete list of workspace site IDs from the effective month. Later dated lists stay in effect. Do not use customer names or account numbers.','Save register'],
+   exportMonth:['Monthly reconciliation','Use the register effective for this month. Quotes are excluded. Keep downloads private.','Check month'],
    exportReports:['Export reports','Anyone with this file can read its contents. Save it in an approved location.','Download JSON']
   }[op]
   $('formTitle').textContent=heading
@@ -117,6 +126,49 @@ export function settings({$,request,paint,state,billing,changed,left}){
   if(op==='renameMember'||op==='renameOrganisation'){
    previous=op==='renameMember'?s.displayName:s.organisation
    input(op==='renameMember'?'Display name':'Organisation name','label').value=previous
+  }
+  if(op==='registerSupplies'||op==='exportMonth'){
+   const versions=s.supplyRegisters||[]
+   registerRevision=versions.length
+   const month=input(op==='exportMonth'?'Billing month':'Effective from','period','month')
+   const latest=s.records.filter(r=>r.inputs.kind!=='quote').map(r=>r.inputs.period).filter(Boolean).sort().at(-1)
+   month.value=latest||versions.at(-1)?.period||new Date().toISOString().slice(0,7)
+   const hint=node('p','',fields)
+   const current=()=>versions.reduce((v,x)=>x.period<=month.value&&(!v||x.period>=v.period)?x:v,null)
+   function describe(){
+    const v=current()
+    hint.textContent=v?'Revision '+v.revision+' · '+v.ids.length+' expected from '+v.period:'No register for this month.'
+   }
+   month.onchange=describe
+   describe()
+   if(op==='registerSupplies'){
+    const area=node('textarea','',node('label','Site IDs · one per line',fields))
+    area.name='sites';area.rows=6;area.required=true;area.maxLength=32500
+    area.placeholder='Depot 01\nDepot 02'
+    area.value=current()?.ids.join('\n')||''
+    let dirty=false
+    area.oninput=()=>{dirty=true}
+    month.onchange=()=>{
+     describe()
+     if(!dirty)area.value=current()?.ids.join('\n')||''
+     else hint.textContent+=' Check the edited list before saving it for this month.'
+    }
+    const file=node('input','',node('label','Or import a one-column CSV headed supply_id',fields))
+    file.type='file';file.accept='.csv,text/csv'
+    file.onchange=async()=>{
+     const source=file.files[0]
+     if(!source)return
+     try{
+      if(source.size>40000)throw Error('Choose a CSV under 40 KB.')
+      disable(true)
+      const ids=readLabels(await source.text(),true)
+      if(!ids.length||ids.length>650||ids.some(x=>!/^[A-Za-z0-9][A-Za-z0-9._ /-]{0,47}$/.test(x)))throw Error('Check the CSV. Use one site ID per row and no blank lines.')
+      area.value=ids.join('\n');dirty=true
+      notice(ids.length+' site IDs loaded. Review the full list before saving.')
+     }catch(e){notice(e.message)}
+     finally{disable(false);file.value=''}
+    }
+   }
   }
   if(op==='invite'){
    const id=input('Member ID','member','text','off',40)
@@ -141,7 +193,7 @@ export function settings({$,request,paint,state,billing,changed,left}){
  }
  function disable(flag){
   pending=flag
-  for(const b of modal.querySelectorAll('button,input,select'))b.disabled=flag
+  for(const b of modal.querySelectorAll('button,input,select,textarea'))b.disabled=flag
  }
  form.onsubmit=async event=>{
   event.preventDefault()
@@ -155,21 +207,43 @@ export function settings({$,request,paint,state,billing,changed,left}){
    if(op==='changePassword'&&data.repeat!==data.nextPassword)throw Error('The new passwords do not match.')
    delete data.repeat
    if(previous!==undefined)data.previous=previous
+   if(op==='registerSupplies'||op==='exportMonth')data.revision=registerRevision
+   if(op==='registerSupplies'){
+    data.labels=readLabels(data.sites)
+    delete data.sites
+   }
    const response=await request(op,data)
    if(!state()||guard!==state().guard)return
    if(op==='leave'){left();return}
+   if(op==='exportMonth'){
+    clear()
+    rows.replaceChildren()
+    const {report,event,previousDigest}=response
+    const {summary:c,period,register}=report
+    const name='EXENOS-'+period+'-'+event.digest.slice(0,10)
+    title.textContent='Reconciliation · '+period
+    item(c.received+' of '+c.expected+' expected supplies received',c.missing+' missing · '+c.unregistered+' unregistered · '+c.unassigned+' without a site ID')
+    item(c.invoicesWithFlags+' of '+c.invoiceCount+' invoices flagged',c.undatedExcluded+' undated invoices excluded across the workspace. Review flags before contacting a supplier.')
+    const missing=report.cases.filter(x=>x.match==='Missing').map(x=>x.site)
+    const unmatched=report.cases.filter(x=>['Unassigned','Unregistered'].includes(x.match)).map(x=>x.document.reference)
+    if(unmatched.length)item('Check site IDs on these bills',unmatched.join(', '))
+    if(missing.length)item('Missing invoices',missing.join(', '))
+    item('Reconciliation spreadsheet','One row per invoice or gap. Amounts in BWP. Overlapping checks must not be added.','Download CSV',()=>download(name+'.csv','text/csv;charset=utf-8',monthCSV(response)))
+    item('Evidence file','Revision '+register.revision+' · Amounts in thebe. Original files excluded.','Download JSON',()=>download(name+'.json','application/json',JSON.stringify(response,null,2)))
+    if(previousDigest)notice(event.digest===previousDigest?'Same report as the previous export.':'This report differs from the previous export for this month.')
+    item('Report digest',event.digest,'Back',()=>{show('data');title.focus()})
+    $('settingsPanel').scrollTop=0
+    title.focus()
+    return
+   }
    if(op==='exportReports'){
-    const link=document.createElement('a')
-    link.href=URL.createObjectURL(new Blob([JSON.stringify(response)],{type:'application/json'}))
-    link.download='EXENOS-reports.json'
-    link.click()
-    setTimeout(()=>URL.revokeObjectURL(link.href),30000)
+    download('EXENOS-reports.json','application/json',JSON.stringify(response))
    }else{
     paint(response)
     if(op==='changePassword')changed()
    }
    disable(false)
-   show(panel,({changePassword:'Password updated.',verifyEmail:'Email verified.',endOthers:'Other sessions ended.',revoke:'Access removed.',exportReports:'Download prepared.',invite:'Invitation created.',recovery:'Recovery code replaced.'})[op]||'Changes saved.')
+   show(panel,({registerSupplies:'Supply register saved.',changePassword:'Password updated.',verifyEmail:'Email verified.',endOthers:'Other sessions ended.',revoke:'Access removed.',exportReports:'Download prepared.',invite:'Invitation created.',recovery:'Recovery code replaced.'})[op]||'Changes saved.')
    if(op==='bindEmail'){edit('verifyEmail');notice('Check your inbox for the verification code.')}
    else if(!response.invite&&!response.recovery)title.focus()
   }catch(e){
