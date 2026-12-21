@@ -1,0 +1,10 @@
+{
+  "none": 20,
+  "enantiomer_reflection": 20,
+  "improper_frame_det": 20,
+  "step_length_drift": 20,
+  "toroidal_forbidden": 20,
+  "excluded_volume_clash": 20,
+  "distance_interval_violation": 20,
+  "cycle_holonomy_violation": 20
+}
