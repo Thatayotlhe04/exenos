@@ -1,0 +1,186 @@
+{
+  "train12": {
+    "n": 12,
+    "chains": 400,
+    "link_counts": [
+      2133,
+      1657,
+      610
+    ],
+    "link_shares": [
+      0.4847727272727273,
+      0.3765909090909091,
+      0.13863636363636364
+    ],
+    "dominant_counts": [
+      282,
+      115,
+      3
+    ],
+    "contains": [
+      400,
+      398,
+      319
+    ],
+    "mixed": 400,
+    "unique_mode_strings": 395,
+    "entropy_nats": 0.9927206732592404,
+    "pair_mean": 1.2375297721093983,
+    "pair_median": 1.2498237828819714,
+    "nearest_original_median": 0.0
+  },
+  "train24": {
+    "n": 24,
+    "chains": 400,
+    "link_counts": [
+      7666,
+      1202,
+      332
+    ],
+    "link_shares": [
+      0.8332608695652174,
+      0.13065217391304348,
+      0.03608695652173913
+    ],
+    "dominant_counts": [
+      384,
+      15,
+      1
+    ],
+    "contains": [
+      400,
+      208,
+      133
+    ],
+    "mixed": 283,
+    "unique_mode_strings": 178,
+    "entropy_nats": 0.5377738698409877,
+    "pair_mean": 0.7574873513616479,
+    "pair_median": 0.7986942434479343,
+    "nearest_original_median": 0.0
+  },
+  "train32": {
+    "n": 32,
+    "chains": 300,
+    "link_counts": [
+      6537,
+      1480,
+      1283
+    ],
+    "link_shares": [
+      0.7029032258064516,
+      0.15913978494623657,
+      0.13795698924731184
+    ],
+    "dominant_counts": [
+      283,
+      13,
+      4
+    ],
+    "contains": [
+      300,
+      197,
+      249
+    ],
+    "mixed": 300,
+    "unique_mode_strings": 274,
+    "entropy_nats": 0.8135602903069008,
+    "pair_mean": 1.0269429877518563,
+    "pair_median": 1.037041510049595,
+    "nearest_original_median": 0.0
+  },
+  "proposed": {
+    "n": 24,
+    "chains": 960,
+    "link_counts": [
+      19806,
+      1506,
+      768
+    ],
+    "link_shares": [
+      0.8970108695652174,
+      0.06820652173913043,
+      0.034782608695652174
+    ],
+    "dominant_counts": [
+      960,
+      0,
+      0
+    ],
+    "contains": [
+      960,
+      664,
+      470
+    ],
+    "mixed": 733,
+    "unique_mode_strings": 538,
+    "entropy_nats": 0.3974650536218954,
+    "pair_mean": 0.6951427095030991,
+    "pair_median": 0.7073874100905542,
+    "nearest_original_median": 0.45139628450012625,
+    "nearest_prefix11_all1100_median": 0.29980778763476645
+  },
+  "accepted": {
+    "n": 24,
+    "chains": 119,
+    "link_counts": [
+      2724,
+      11,
+      2
+    ],
+    "link_shares": [
+      0.9952502740226525,
+      0.00401899890390939,
+      0.0007307270734380709
+    ],
+    "dominant_counts": [
+      119,
+      0,
+      0
+    ],
+    "contains": [
+      119,
+      10,
+      2
+    ],
+    "mixed": 12,
+    "unique_mode_strings": 5,
+    "entropy_nats": 0.03218705357712201,
+    "pair_mean": 0.1631992784785676,
+    "pair_median": 0.12349206539620819,
+    "nearest_original_median": 0.08781760709603434,
+    "nearest_prefix11_all1100_median": 0.06710066347670579
+  },
+  "retained": {
+    "n": 24,
+    "chains": 57,
+    "link_counts": [
+      1305,
+      4,
+      2
+    ],
+    "link_shares": [
+      0.9954233409610984,
+      0.0030511060259344014,
+      0.0015255530129672007
+    ],
+    "dominant_counts": [
+      57,
+      0,
+      0
+    ],
+    "contains": [
+      57,
+      3,
+      2
+    ],
+    "mixed": 5,
+    "unique_mode_strings": 5,
+    "entropy_nats": 0.0321327613470596,
+    "pair_mean": 0.16301832157147253,
+    "pair_median": 0.1250657097235791,
+    "nearest_original_median": 0.08858657139645648,
+    "nearest_prefix11_all1100_median": 0.06594437016326812
+  },
+  "max_cost_replay_difference": 0.0
+}

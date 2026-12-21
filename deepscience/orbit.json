@@ -1,0 +1,77 @@
+{
+  "model": "EXENOS ORBIT",
+  "checkpoint": "01",
+  "scope": "synthetic SE(3) reconstruction",
+  "archive_sha256": "791164e99c23f9084608ed7cbad3003df414e2268a4d5606d01aa67c84a3235f",
+  "weights": {
+    "selected.npz": {
+      "sha256": "128287aa865bbb20ae4902cb5ef88c5e21f9b027ef0fcc0f4641efc115353125",
+      "arrays": {
+        "pair": 14,
+        "W0": 15872,
+        "b0": 128,
+        "W1": 16384,
+        "b1": 128,
+        "W2": 16384,
+        "b2": 128,
+        "W3": 768,
+        "b3": 6
+      },
+      "parameters": 49812
+    },
+    "decoder.npz": {
+      "sha256": "6f7dc526f90663e90f7d8add8dc162813f3d19c32a20f1d79c9e396958e748f9",
+      "arrays": {
+        "A": 29856,
+        "a": 96,
+        "B": 4608,
+        "b": 48,
+        "C": 144,
+        "c": 3
+      },
+      "parameters": 34755
+    }
+  },
+  "parameters": 84567,
+  "historical_phase2": {
+    "start": {
+      "step": 0,
+      "generated": 2.1539995130249414,
+      "bridge": 1.266534973741237
+    },
+    "lowest_generated": {
+      "step": 400,
+      "generated": 1.94939664519784,
+      "bridge": 1.2229359178057797
+    },
+    "end": {
+      "step": 600,
+      "generated": 1.9594752598796565,
+      "bridge": 1.219887218070151
+    }
+  },
+  "conditions_by_pass_count_0_to_4": [
+    183,
+    17,
+    21,
+    16,
+    3
+  ],
+  "covered_conditions": 57,
+  "passes": 119,
+  "extra_passes_on_covered_conditions": 62,
+  "paired_cases": {
+    "24": {
+      "both": 61,
+      "learned_only": 83,
+      "control_only": 0,
+      "neither": 6
+    },
+    "40": {
+      "both": 0,
+      "learned_only": 41,
+      "control_only": 0,
+      "neither": 59
+    }
+  }
+}

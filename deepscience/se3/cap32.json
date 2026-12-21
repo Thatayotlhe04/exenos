@@ -1,0 +1,54 @@
+{
+  "65": {
+    "count": 48,
+    "passes": 32,
+    "pre_mean_median": [
+      79.17526303961186,
+      32.61246189825097
+    ],
+    "iterations_mean_median": [
+      436.6875,
+      140.0
+    ],
+    "success_iterations_mean_median": [
+      135.03125,
+      34.5
+    ],
+    "total_iterations": 20961,
+    "collisions": 140,
+    "ignored_valid": 0,
+    "failed_winner_exit": {
+      "iteration_cap": 16,
+      "damping_limit": 0,
+      "numerical": 0,
+      "tolerance": 0
+    }
+  },
+  "130": {
+    "count": 48,
+    "passes": 35,
+    "pre_mean_median": [
+      79.17526303961186,
+      32.61246189825097
+    ],
+    "iterations_mean_median": [
+      719.1458333333334,
+      75.5
+    ],
+    "success_iterations_mean_median": [
+      214.6,
+      37.0
+    ],
+    "total_iterations": 34519,
+    "collisions": 140,
+    "ignored_valid": 0,
+    "failed_winner_exit": {
+      "iteration_cap": 12,
+      "damping_limit": 1,
+      "numerical": 0,
+      "tolerance": 0
+    }
+  },
+  "gained": 3,
+  "lost": 0
+}

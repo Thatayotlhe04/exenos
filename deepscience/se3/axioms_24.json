@@ -1,0 +1,28 @@
+{
+  "failed": 6,
+  "failures": {
+    "step": 0,
+    "bend": 0,
+    "orthogonality": 0,
+    "reflection": 0,
+    "det_error": 0,
+    "frame_alignment": 0,
+    "basin": 4,
+    "excluded": 0,
+    "local_3_4": 0,
+    "gap_5_6": 0,
+    "long_gt6": 0,
+    "long_gt10": 0,
+    "distance": 5,
+    "cycles": 5,
+    "compactness": 0,
+    "anchor_t": 6,
+    "anchor_R": 3
+  },
+  "raw_collisions": 85,
+  "collisions": 0,
+  "missing_target_path_failures": 4,
+  "missing_target_path_passes": 2,
+  "worst_orth": 4.224595610426867e-15,
+  "min_det": 0.9999999999999964
+}

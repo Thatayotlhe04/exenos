@@ -1,0 +1,22 @@
+{
+  "count": 100,
+  "passes": 0,
+  "pre_mean_median": [
+    1060.0451312326095,
+    960.2642455965099
+  ],
+  "iterations_mean_median": [
+    1040.0,
+    1040.0
+  ],
+  "success_iterations_mean_median": null,
+  "total_iterations": 104000,
+  "collisions": 0,
+  "ignored_valid": 0,
+  "failed_winner_exit": {
+    "iteration_cap": 100,
+    "damping_limit": 0,
+    "numerical": 0,
+    "tolerance": 0
+  }
+}
