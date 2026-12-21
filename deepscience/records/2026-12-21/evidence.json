@@ -1,0 +1,180 @@
+{
+  "audit": {
+    "24": {
+      "n": 150,
+      "passes": 144,
+      "control": 61,
+      "learned_only": 83,
+      "control_only": 0
+    },
+    "40": {
+      "n": 100,
+      "passes": 41,
+      "control": 0,
+      "learned_only": 41,
+      "control_only": 0
+    },
+    "train24": {
+      "chains": 400,
+      "entropy": 0.5377738698409877,
+      "link_counts": [
+        7666,
+        1202,
+        332
+      ],
+      "helical": 0.8332608695652174,
+      "paths": 178
+    },
+    "proposed": {
+      "chains": 960,
+      "entropy": 0.39746505362189544,
+      "link_counts": [
+        19806,
+        1506,
+        768
+      ],
+      "helical": 0.8970108695652174,
+      "paths": 538
+    },
+    "accepted": {
+      "chains": 119,
+      "entropy": 0.03218705357712201,
+      "link_counts": [
+        2724,
+        11,
+        2
+      ],
+      "helical": 0.9952502740226525,
+      "paths": 5
+    },
+    "retained": {
+      "chains": 57,
+      "entropy": 0.0321327613470596,
+      "link_counts": [
+        1305,
+        4,
+        2
+      ],
+      "helical": 0.9954233409610984,
+      "paths": 5
+    },
+    "entropy_drop_relative_to_train24": 0.9402485632919264,
+    "faults": {
+      "none": 20,
+      "enantiomer_reflection": 20,
+      "improper_frame_det": 20,
+      "step_length_drift": 20,
+      "toroidal_forbidden": 20,
+      "excluded_volume_clash": 20,
+      "distance_interval_violation": 20,
+      "cycle_holonomy_violation": 20
+    },
+    "sha256": {
+      "benchmark_24_learned.csv": "96af306c21d9d1c3b85c4ec539b7322541f66a0a4b0d8a1dc58f23661fb282fb",
+      "benchmark_24_fixed.csv": "b9db506143baf09ec81a8c3214e780f3e8859001b000aedbdd448960b8f32b21",
+      "benchmark_40_learned.csv": "41698d640ee53207654767c67f4b58766fc0ce853975d737900db596aed55fd1",
+      "benchmark_40_fixed.csv": "abf5cf2253ef43cd0bcfb301da7a0f2ee6e4bd3804db8f2845a1125c5348ab6e",
+      "proposals.csv": "1ba2d50a485c70f47e49516ebd7f253957694bc6fbc72ebeb44cc79d6586c28b",
+      "diversity.json": "a75a9c147b8308cfe63a54afc5cec5d85fb894176450e77ee6241468f4ee3460",
+      "faults.json": "d5ae07e6a2dd7bdb86a37b13af29819dfd72844897b53db245cd9bb396674447"
+    }
+  },
+  "checks": [
+    {
+      "objective": "quartic",
+      "steps": 10,
+      "direction": 1,
+      "misses": 5,
+      "final_gap": 1.9828311033256139,
+      "max_gradient": 2.220446049250313e-15
+    },
+    {
+      "objective": "quadratic",
+      "steps": 10,
+      "direction": 1,
+      "misses": 0,
+      "final_gap": 1.9721522630525295e-31,
+      "max_gradient": 1.1102230246251565e-15
+    },
+    {
+      "objective": "quartic",
+      "steps": 10,
+      "direction": -1,
+      "misses": 5,
+      "final_gap": 1.9828311033256139,
+      "max_gradient": 1.887379141862766e-15
+    },
+    {
+      "objective": "quadratic",
+      "steps": 10,
+      "direction": -1,
+      "misses": 0,
+      "final_gap": 1.9721522630525295e-31,
+      "max_gradient": 1.1102230246251565e-15
+    },
+    {
+      "objective": "quartic",
+      "steps": 20,
+      "direction": 1,
+      "misses": 10,
+      "final_gap": 1.9828311033256139,
+      "max_gradient": 2.220446049250313e-15
+    },
+    {
+      "objective": "quadratic",
+      "steps": 20,
+      "direction": 1,
+      "misses": 0,
+      "final_gap": 1.9721522630525295e-31,
+      "max_gradient": 1.1102230246251565e-15
+    },
+    {
+      "objective": "quartic",
+      "steps": 20,
+      "direction": -1,
+      "misses": 10,
+      "final_gap": 1.9828311033256139,
+      "max_gradient": 2.1649348980190553e-15
+    },
+    {
+      "objective": "quadratic",
+      "steps": 20,
+      "direction": -1,
+      "misses": 0,
+      "final_gap": 1.9721522630525295e-31,
+      "max_gradient": 1.1102230246251565e-15
+    },
+    {
+      "objective": "quartic",
+      "steps": 100,
+      "direction": 1,
+      "misses": 50,
+      "final_gap": 1.9828311033256139,
+      "max_gradient": 2.220446049250313e-15
+    },
+    {
+      "objective": "quadratic",
+      "steps": 100,
+      "direction": 1,
+      "misses": 0,
+      "final_gap": 1.9721522630525295e-31,
+      "max_gradient": 1.1102230246251565e-15
+    },
+    {
+      "objective": "quartic",
+      "steps": 100,
+      "direction": -1,
+      "misses": 50,
+      "final_gap": 1.9828311033256139,
+      "max_gradient": 2.220446049250313e-15
+    },
+    {
+      "objective": "quadratic",
+      "steps": 100,
+      "direction": -1,
+      "misses": 0,
+      "final_gap": 1.9721522630525295e-31,
+      "max_gradient": 1.1102230246251565e-15
+    }
+  ]
+}
